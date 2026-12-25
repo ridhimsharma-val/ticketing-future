@@ -27,10 +27,10 @@ This maps to `/videos/trailer.mp4` configured in `src/data/cinema.ts`. If omitte
 ## Controls
 
 - **Orbit / Zoom:** Drag to orbit smoothly inside the auditorium bounds (`HALL_BOUNDS`); scroll or pinch to zoom without clipping walls or ceiling ribs.
-- **Select & Inspect Seat:** Click any available burgundy recliner (max 6) to highlight it in burnt-amber and open its anchored `SeatPopover`. Double-click an available seat or click **Preview View** to swoop directly inside at eye level.
+- **Select & Preview Seat:** Click any available burgundy recliner (max 6) to toggle it selected in burnt-amber. Click **Seat View** in the bottom bar (or double-click an available seat) to swoop directly inside at eye level.
 - **360° Seated POV:** Drag horizontally or vertically inside a seat to look around the auditorium, sconces, cup holders, and rear doors without headrest clipping. Use `<` / `>` chevrons to hop between multi-selected seats.
 - **Keyboard Shortcuts:**
   - `Space` — Play / Pause movie when inside Seated View (auto-dims house lights on Play).
-  - `Escape` — Close `BookingSheet` → Exit Seated View → Dismiss `SeatPopover` (in priority order).
+  - `Escape` — Close `BookingSheet` → Exit Seated View (in priority order).
 - **Audio:** Trailer starts muted; toggle via the volume icon in the bottom control bar.
 - **Checkout:** Click **Book** to review tickets (`₹30 / seat` convenience fee), complete the demo reservation form, generate a digital ticket pass with an inline SVG QR matrix, and mark seats permanently booked in the 3D hall.

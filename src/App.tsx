@@ -74,8 +74,6 @@ function GlobalShortcuts() {
           }
         } else if (state.viewMode === 'seat') {
           state.exitSeatView()
-        } else if (state.activeSeatId) {
-          state.setActiveSeat(null)
         }
         return
       }

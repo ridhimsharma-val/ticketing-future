@@ -4,7 +4,6 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { SEATS, SEAT_MAP } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { interactionState } from '../../three/interactionState'
-import { SeatPopover } from '../hud/SeatPopover'
 import { ReclinerSeat } from './ReclinerSeat'
 
 const DRAG_THRESHOLD_PX = 5
@@ -85,9 +84,7 @@ export function SeatingGrid() {
       }
     }
     if (state.bookedSeatIds.includes(seatId)) return
-    const wasSelected = state.selectedSeatIds.includes(seatId)
     state.toggleSelectSeat(seatId)
-    state.setActiveSeat(wasSelected ? null : seatId)
   }, [])
 
   const handleDoubleClick = useCallback((seatId: string, e: ThreeEvent<MouseEvent>) => {
@@ -168,8 +165,6 @@ export function SeatingGrid() {
           onDoubleClick={handleDoubleClick}
         />
       ))}
-
-      <SeatPopover />
     </group>
   )
 }

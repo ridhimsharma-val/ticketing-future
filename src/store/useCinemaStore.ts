@@ -93,8 +93,13 @@ export const useCinemaStore = create<CinemaState>((set) => ({
       }
       const isSelected = state.selectedSeatIds.includes(seatId)
       if (isSelected) {
+        const nextSelected = state.selectedSeatIds.filter((id) => id !== seatId)
         return {
-          selectedSeatIds: state.selectedSeatIds.filter((id) => id !== seatId),
+          selectedSeatIds: nextSelected,
+          activeSeatId:
+            state.activeSeatId === seatId
+              ? (nextSelected[nextSelected.length - 1] ?? null)
+              : state.activeSeatId,
         }
       }
       if (state.selectedSeatIds.length >= MAX_SELECTABLE_SEATS) {
@@ -102,6 +107,7 @@ export const useCinemaStore = create<CinemaState>((set) => ({
       }
       return {
         selectedSeatIds: [...state.selectedSeatIds, seatId],
+        activeSeatId: seatId,
       }
     }),
 

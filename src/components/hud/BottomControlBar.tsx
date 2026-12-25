@@ -41,7 +41,9 @@ export function BottomControlBar() {
   )
   const seatCount = selectedSeatIds.length
   const targetPovSeat =
-    activeSeatId ?? selectedSeatIds[selectedSeatIds.length - 1] ?? null
+    seatCount > 0
+      ? (activeSeatId ?? selectedSeatIds[seatCount - 1])
+      : null
 
   const cycleSeat = (dir: -1 | 1) => {
     if (selectedSeatIds.length < 2) return
