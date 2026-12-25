@@ -516,10 +516,10 @@ export function MovieScreen() {
 
     currentBounceColorRef.current.lerp(targetBounceColorRef.current, 1 - Math.exp(-4.5 * dt))
 
-    // Real-time auditorium screen bounce lights (subtle when Lights ON, rich when Dimmed)
+    // Real-time auditorium screen bounce lights (subtle when Lights ON, rich across A-C when Dimmed)
     if (primaryBounceRef.current) {
       primaryBounceRef.current.color.copy(currentBounceColorRef.current)
-      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(26.0, 6.0, f)
+      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(28.0, 6.0, f)
     }
     if (rearBounceRef.current) {
       rearBounceRef.current.color.copy(currentBounceColorRef.current)
@@ -527,7 +527,7 @@ export function MovieScreen() {
     }
     if (tintAmbientRef.current) {
       tintAmbientRef.current.color.copy(currentBounceColorRef.current)
-      tintAmbientRef.current.intensity = mix * THREE.MathUtils.lerp(0.24, 0.05, f)
+      tintAmbientRef.current.intensity = mix * THREE.MathUtils.lerp(0.28, 0.06, f)
     }
   })
 

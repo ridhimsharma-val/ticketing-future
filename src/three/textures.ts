@@ -64,6 +64,9 @@ let walnutCache: PBRTextureSet | null = null
 let seatContactAOCache: THREE.CanvasTexture | null = null
 let sconceConeCache: THREE.CanvasTexture | null = null
 let downlightHaloCache: THREE.CanvasTexture | null = null
+let stairWashCache: THREE.CanvasTexture | null = null
+let linenAcousticCache: PBRTextureSet | null = null
+const rowMarkerCache = new Map<string, THREE.CanvasTexture>()
 
 function buildFlutedCanvases() {
   if (flutedBaseCanvases) return flutedBaseCanvases
@@ -109,12 +112,13 @@ function buildFlutedCanvases() {
       const microNoise = (deterministicHash(x, y) - 0.5) * 4.0
       const subtleFiber = Math.sin(y * 0.22 + x * 0.05) * 1.4
 
-      const peakR = 62 + verticalGrain * 1.4
-      const peakG = 57 + verticalGrain * 1.3
-      const peakB = 67 + verticalGrain * 1.5
-      const r = Math.max(18, Math.min(255, Math.round(lerp(28, peakR, profile) + microNoise)))
-      const g = Math.max(16, Math.min(255, Math.round(lerp(26, peakG, profile) + microNoise)))
-      const b = Math.max(20, Math.min(255, Math.round(lerp(32, peakB, profile) + microNoise)))
+      // Deeper rich espresso-charcoal slat contrast with satin peak catchlights
+      const peakR = 56 + verticalGrain * 1.4
+      const peakG = 51 + verticalGrain * 1.3
+      const peakB = 60 + verticalGrain * 1.5
+      const r = Math.max(14, Math.min(255, Math.round(lerp(20, peakR, profile) + microNoise)))
+      const g = Math.max(12, Math.min(255, Math.round(lerp(18, peakG, profile) + microNoise)))
+      const b = Math.max(16, Math.min(255, Math.round(lerp(23, peakB, profile) + microNoise)))
 
       albedoImg.data[idx] = r
       albedoImg.data[idx + 1] = g
@@ -127,7 +131,8 @@ function buildFlutedCanvases() {
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      const roughVal = Math.round(lerp(0.88, 0.64, profile) * 255 + microNoise * 0.7)
+      // Roughness: satin 0.58 peaks catching warm grazing tungsten, 0.94 deep grooves
+      const roughVal = Math.round(lerp(0.94, 0.58, profile) * 255 + microNoise * 0.7)
       const clampedRough = Math.max(145, Math.min(242, roughVal))
       roughImg.data[idx] = clampedRough
       roughImg.data[idx + 1] = clampedRough
@@ -167,7 +172,7 @@ export function createFlutedWallTextures(repeatX = 12, repeatY = 1): PBRTextureS
 }
 
 /**
- * Enhanced woven loop-pile dark espresso-charcoal carpet textures for stadium risers.
+ * Refined dark obsidian-espresso herringbone / geometric micro-weave wool theatre carpet (#1E1A20 - #2C262E).
  */
 export function createCarpetRiserTextures(repeatX = 9, repeatY = 3): PBRTextureSet {
   if (carpetCache && carpetCache.map.repeat.x === repeatX && carpetCache.map.repeat.y === repeatY) {
@@ -193,29 +198,39 @@ export function createCarpetRiserTextures(repeatX = 9, repeatY = 3): PBRTextureS
   const roughCtx = roughCanvas.getContext('2d')!
   const roughImg = roughCtx.createImageData(size, size)
 
+  const chevronPeriod = 32
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4
-      const loopX = Math.sin(((x + (y % 4)) / 3.5) * Math.PI) * 0.5 + 0.5
-      const loopY = Math.sin(((y + (x % 4)) / 3.5) * Math.PI) * 0.5 + 0.5
-      const weave = loopX * 0.54 + loopY * 0.46
-      const speckle = deterministicHash(x, y)
-      const coarse = deterministicHash(Math.floor(x / 3), Math.floor(y / 3))
-      const heather = coarse > 0.86 ? 0.85 : coarse < 0.14 ? 0.12 : 0.5
 
-      const t = Math.max(0, Math.min(1, weave * 0.46 + speckle * 0.34 + heather * 0.2))
-      albedoImg.data[idx] = Math.round(lerp(34, 70, t))
-      albedoImg.data[idx + 1] = Math.round(lerp(29, 59, t))
-      albedoImg.data[idx + 2] = Math.round(lerp(34, 67, t))
+      // Subtle alternating herringbone twill diagonals
+      const colBand = Math.floor(x / chevronPeriod) % 2
+      const diag = colBand === 0 ? x + y : x - y + 512
+      const twill = Math.sin((diag / 4) * Math.PI) * 0.5 + 0.5
+      // Faint geometric diamond band modulation
+      const bandSeam = (x % chevronPeriod) < 2 ? 0.86 : 1.0
+      const fiber = deterministicHash(x, y)
+      const tuft = deterministicHash(Math.floor(x / 2), Math.floor(y / 2))
+
+      const t = Math.max(
+        0,
+        Math.min(1, (twill * 0.52 + fiber * 0.28 + tuft * 0.2) * bandSeam),
+      )
+
+      // Obsidian-espresso wool (#1E1A20 = 30,26,32 -> #2C262E = 44,38,46)
+      albedoImg.data[idx] = Math.round(lerp(28, 46, t))
+      albedoImg.data[idx + 1] = Math.round(lerp(24, 40, t))
+      albedoImg.data[idx + 2] = Math.round(lerp(30, 48, t))
       albedoImg.data[idx + 3] = 255
 
-      const bumpVal = Math.round(lerp(55, 225, t))
+      const bumpVal = Math.round(lerp(48, 224, t))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      const roughVal = Math.round(lerp(0.84, 0.96, 1 - weave * 0.65) * 255)
+      // Matte wool roughness ~0.86 - 0.96
+      const roughVal = Math.round(lerp(0.96, 0.86, twill) * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
       roughImg.data[idx + 2] = roughVal
@@ -729,6 +744,143 @@ export function createDownlightHaloTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * 128x128 soft vertical warm amber wash gradient brightest along top lip fading to transparent.
+ */
+export function createStairWashTexture(): THREE.CanvasTexture {
+  if (stairWashCache) return stairWashCache
+
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size)
+  grad.addColorStop(0.0, 'rgba(255, 190, 110, 0.48)')
+  grad.addColorStop(0.32, 'rgba(232, 162, 86, 0.22)')
+  grad.addColorStop(0.75, 'rgba(196, 116, 48, 0.05)')
+  grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)')
+
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, size, size)
+
+  stairWashCache = configureTexture(
+    canvas,
+    THREE.SRGBColorSpace,
+    1,
+    1,
+    THREE.ClampToEdgeWrapping,
+    THREE.ClampToEdgeWrapping,
+  )
+  return stairWashCache
+}
+
+/**
+ * 256x256 fine woven dark charcoal-slate acoustic linen fabric (#232028 - #2F2B35, matte ~0.92).
+ */
+export function createLinenAcousticTexture(repeatX = 3, repeatY = 5): PBRTextureSet {
+  if (linenAcousticCache) return linenAcousticCache
+
+  const size = 256
+  const mapCanvas = document.createElement('canvas')
+  mapCanvas.width = size
+  mapCanvas.height = size
+  const mapCtx = mapCanvas.getContext('2d')!
+  const mapImg = mapCtx.createImageData(size, size)
+
+  const bumpCanvas = document.createElement('canvas')
+  bumpCanvas.width = size
+  bumpCanvas.height = size
+  const bumpCtx = bumpCanvas.getContext('2d')!
+  const bumpImg = bumpCtx.createImageData(size, size)
+
+  const roughCanvas = document.createElement('canvas')
+  roughCanvas.width = size
+  roughCanvas.height = size
+  const roughCtx = roughCanvas.getContext('2d')!
+  const roughImg = roughCtx.createImageData(size, size)
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4
+      const warp = Math.sin((x / 2.2) * Math.PI) * 0.5 + 0.5
+      const weft = Math.sin((y / 2.2) * Math.PI) * 0.5 + 0.5
+      const slub = (deterministicHash(Math.floor(x / 12), y) - 0.5) * 0.16
+      const grain = (deterministicHash(x, y) - 0.5) * 0.1
+      const t = Math.max(0, Math.min(1, warp * 0.42 + weft * 0.42 + 0.16 + slub + grain))
+
+      // #232028 (35,32,40) -> #2F2B35 (47,43,53)
+      mapImg.data[idx] = Math.round(lerp(35, 48, t))
+      mapImg.data[idx + 1] = Math.round(lerp(32, 44, t))
+      mapImg.data[idx + 2] = Math.round(lerp(40, 54, t))
+      mapImg.data[idx + 3] = 255
+
+      const bumpVal = Math.round(lerp(80, 200, t))
+      bumpImg.data[idx] = bumpVal
+      bumpImg.data[idx + 1] = bumpVal
+      bumpImg.data[idx + 2] = bumpVal
+      bumpImg.data[idx + 3] = 255
+
+      const roughVal = Math.round(lerp(0.89, 0.95, 1 - t * 0.5) * 255)
+      roughImg.data[idx] = roughVal
+      roughImg.data[idx + 1] = roughVal
+      roughImg.data[idx + 2] = roughVal
+      roughImg.data[idx + 3] = 255
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0)
+  bumpCtx.putImageData(bumpImg, 0, 0)
+  roughCtx.putImageData(roughImg, 0, 0)
+
+  linenAcousticCache = {
+    map: configureTexture(mapCanvas, THREE.SRGBColorSpace, repeatX, repeatY),
+    bumpMap: configureTexture(bumpCanvas, THREE.NoColorSpace, repeatX, repeatY),
+    roughnessMap: configureTexture(roughCanvas, THREE.NoColorSpace, repeatX, repeatY),
+  }
+  return linenAcousticCache
+}
+
+/**
+ * Tiny cached brushed champagne-brass row plaque texture (A - I) on matte black.
+ */
+export function createRowMarkerTexture(letter: string): THREE.CanvasTexture {
+  const existing = rowMarkerCache.get(letter)
+  if (existing) return existing
+
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+
+  ctx.fillStyle = '#141217'
+  ctx.fillRect(0, 0, size, size)
+
+  // Hairline brushed champagne-brass border
+  ctx.strokeStyle = 'rgba(199, 167, 112, 0.52)'
+  ctx.lineWidth = 4
+  ctx.strokeRect(10, 10, size - 20, size - 20)
+
+  ctx.fillStyle = '#D4B782'
+  ctx.font = '600 66px "Plus Jakarta Sans", system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(letter.toUpperCase(), size * 0.5, size * 0.53)
+
+  const tex = configureTexture(
+    canvas,
+    THREE.SRGBColorSpace,
+    1,
+    1,
+    THREE.ClampToEdgeWrapping,
+    THREE.ClampToEdgeWrapping,
+  )
+  rowMarkerCache.set(letter, tex)
+  return tex
+}
+
+/**
  * Clean disposal helper for cached procedural textures.
  */
 export function disposeCachedTextures(): void {
@@ -775,5 +927,19 @@ export function disposeCachedTextures(): void {
     downlightHaloCache.dispose()
     downlightHaloCache = null
   }
+  if (stairWashCache) {
+    stairWashCache.dispose()
+    stairWashCache = null
+  }
+  if (linenAcousticCache) {
+    linenAcousticCache.map.dispose()
+    linenAcousticCache.bumpMap.dispose()
+    linenAcousticCache.roughnessMap.dispose()
+    linenAcousticCache = null
+  }
+  for (const tex of rowMarkerCache.values()) {
+    tex.dispose()
+  }
+  rowMarkerCache.clear()
   flutedBaseCanvases = null
 }

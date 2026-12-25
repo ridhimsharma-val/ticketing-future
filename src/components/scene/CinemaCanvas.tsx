@@ -50,33 +50,32 @@ function BaseRoomLighting() {
     factorRef.current = THREE.MathUtils.damp(factorRef.current, target, 3.0, dt)
     const f = factorRef.current
 
+    // Warm-key vs cool slate-indigo shadow fill for rich tonal separation
     if (hemiRef.current) {
-      hemiRef.current.intensity = THREE.MathUtils.lerp(0.08, 0.36, f)
+      hemiRef.current.intensity = THREE.MathUtils.lerp(0.18, 0.78, f)
     }
     if (bounceRef.current) {
-      bounceRef.current.intensity = THREE.MathUtils.lerp(0.02, 0.16, f)
+      bounceRef.current.intensity = THREE.MathUtils.lerp(0.03, 0.14, f)
     }
     if (keyRef.current) {
       keyRef.current.intensity = THREE.MathUtils.lerp(0.02, 0.24, f)
     }
-    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.18, 0.38, f)
+    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.22, 0.48, f)
   })
 
   return (
     <>
       <hemisphereLight
         ref={hemiRef}
-        args={['#FFEAD2', '#1C171E', 0.36]}
+        args={['#FFEAD0', '#2D3952', 0.78]}
       />
-      {/* Subtle warm-neutral interior bounce fill so zero surfaces crush to pure black */}
       <directionalLight
         ref={bounceRef}
         position={[0, 4.0, 8.0]}
-        intensity={0.16}
+        intensity={0.14}
         color="#FFF1DC"
         castShadow={false}
       />
-      {/* Architectural key shadow light scoped to risers & aisles */}
       <directionalLight
         ref={keyRef}
         position={[2.4, 5.9, 3.6]}
@@ -120,57 +119,57 @@ export function CinemaCanvas() {
         <color attach="background" args={['#070709']} />
         <fog attach="fog" args={['#070709', 20, 40]} />
 
-        <Environment resolution={256} frames={1} environmentIntensity={0.38}>
-          {/* High screen-wall rim catchlight so leather headrest curves glint in blackout */}
+        <Environment resolution={256} frames={1} environmentIntensity={0.48}>
+          {/* Two elongated overhead warm-ivory studio bounce strips running front-to-back */}
           <Lightformer
             form="rect"
-            intensity={1.3}
-            color="#C9D2E2"
-            position={[0, 4.9, -7.2]}
-            scale={[8.2, 1.4, 1]}
-          />
-          {/* Large warm-ivory ceiling bounce panel */}
-          <Lightformer
-            form="rect"
-            intensity={2.2}
-            color="#FFEAD0"
-            position={[0, 5.9, 1.0]}
+            intensity={2.4}
+            color="#FFF0DC"
+            position={[-2.1, 5.85, 1.0]}
             rotation={[Math.PI * 0.5, 0, 0]}
-            scale={[9, 16, 1]}
+            scale={[1.4, 15, 1]}
           />
-          {/* Left & right warm sconce wall bounce panels */}
           <Lightformer
             form="rect"
-            intensity={1.5}
-            color="#FFBA6C"
-            position={[-4.8, 3.2, 1.5]}
+            intensity={2.4}
+            color="#FFF0DC"
+            position={[2.1, 5.85, 1.0]}
+            rotation={[Math.PI * 0.5, 0, 0]}
+            scale={[1.4, 15, 1]}
+          />
+          {/* Faint cool-slate side rim strips for warm-key / cool-shadow contrast */}
+          <Lightformer
+            form="rect"
+            intensity={0.95}
+            color="#9DB4D9"
+            position={[-4.85, 3.6, 1.5]}
             rotation={[0, Math.PI * 0.5, 0]}
-            scale={[15, 4.0, 1]}
+            scale={[15, 1.8, 1]}
           />
           <Lightformer
             form="rect"
-            intensity={1.5}
-            color="#FFBA6C"
-            position={[4.8, 3.2, 1.5]}
+            intensity={0.95}
+            color="#9DB4D9"
+            position={[4.85, 3.6, 1.5]}
             rotation={[0, -Math.PI * 0.5, 0]}
-            scale={[15, 4.0, 1]}
+            scale={[15, 1.8, 1]}
           />
-          {/* Soft screen wall fill */}
+          {/* Soft screen-side neutral rim panel for headrest glints */}
           <Lightformer
             form="rect"
-            intensity={1.2}
-            color="#EAE3D8"
-            position={[0, 2.85, -7.8]}
-            scale={[7.4, 3.3, 1]}
+            intensity={1.35}
+            color="#D6DEEC"
+            position={[0, 4.7, -7.4]}
+            scale={[8.4, 1.8, 1]}
           />
-          {/* Soft rear warm fill for metal edges */}
+          {/* Warm rear fill for brass hardware & smoked walnut */}
           <Lightformer
             form="rect"
             intensity={0.9}
             color="#E8D2B8"
-            position={[0, 4.0, 9.2]}
+            position={[0, 3.9, 9.2]}
             rotation={[0, Math.PI, 0]}
-            scale={[8, 4, 1]}
+            scale={[8, 3.6, 1]}
           />
         </Environment>
 
@@ -186,12 +185,12 @@ export function CinemaCanvas() {
         <EffectComposer multisampling={0} enableNormalPass={false}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={1.12}
-            luminanceSmoothing={0.32}
-            intensity={0.28}
-            radius={0.62}
+            luminanceThreshold={1.15}
+            luminanceSmoothing={0.34}
+            intensity={0.22}
+            radius={0.55}
           />
-          <Vignette eskil={false} offset={0.28} darkness={0.42} />
+          <Vignette eskil={false} offset={0.3} darkness={0.38} />
         </EffectComposer>
       </Canvas>
     </div>

@@ -13,45 +13,52 @@ import {
   createCarpetRiserTextures,
   createDownlightHaloTexture,
   createFlutedWallTextures,
+  createLinenAcousticTexture,
+  createRowMarkerTexture,
+  createStairWashTexture,
+  createWalnutVeneerTextures,
 } from '../../three/textures'
 
 const FLOOR_UNDERSIDE_Y = -0.3
 const CEILING_BAFFLE_Z = [-5.4, -2.6, 0.2, 3.0, 5.8, 8.6] as const
 const DOWNLIGHT_BAY_Z = [-4.0, -1.2, 1.6, 4.4, 7.2] as const
 const DOWNLIGHT_X = [-2.35, 2.35] as const
+const PILASTER_Z = [-3.0, -0.2, 2.6, 5.4] as const
 
 interface AisleTread {
   key: string
   zStart: number
   zEnd: number
   topY: number
+  riserH: number
   hasLed: boolean
 }
 
 function buildAisleTreads(): AisleTread[] {
   const treads: AisleTread[] = []
 
-  // Row A aisle level (matches front apron y = 0.00)
   treads.push({
     key: 'aisle-A',
     zStart: ROW_CONFIGS[0].platformZStart,
     zEnd: ROW_CONFIGS[0].platformZEnd,
     topY: ROW_CONFIGS[0].floorY,
+    riserH: 0.12,
     hasLed: false,
   })
 
-  // Rows B & C: two half-height stone stair treads each
   for (let i = 1; i <= 2; i++) {
     const prev = ROW_CONFIGS[i - 1]
     const curr = ROW_CONFIGS[i]
     const midZ = (curr.platformZStart + curr.platformZEnd) * 0.5
     const midY = (prev.floorY + curr.floorY) * 0.5
+    const stepH = (curr.floorY - prev.floorY) * 0.5
     treads.push(
       {
         key: `aisle-${curr.row}-1`,
         zStart: curr.platformZStart,
         zEnd: midZ,
         topY: midY,
+        riserH: stepH,
         hasLed: true,
       },
       {
@@ -59,12 +66,12 @@ function buildAisleTreads(): AisleTread[] {
         zStart: midZ,
         zEnd: curr.platformZEnd,
         topY: curr.floorY,
+        riserH: stepH,
         hasLed: true,
       },
     )
   }
 
-  // Cross-aisle front transition (0.48 -> 0.72) using first 0.72m of cross-aisle in the side aisles
   const crossStep1End = CROSS_AISLE.zStart + 0.36
   const crossStep2End = CROSS_AISLE.zStart + 0.72
   treads.push(
@@ -73,6 +80,7 @@ function buildAisleTreads(): AisleTread[] {
       zStart: CROSS_AISLE.zStart,
       zEnd: crossStep1End,
       topY: 0.6,
+      riserH: 0.12,
       hasLed: true,
     },
     {
@@ -80,6 +88,7 @@ function buildAisleTreads(): AisleTread[] {
       zStart: crossStep1End,
       zEnd: crossStep2End,
       topY: CROSS_AISLE.floorY,
+      riserH: 0.12,
       hasLed: true,
     },
     {
@@ -87,22 +96,24 @@ function buildAisleTreads(): AisleTread[] {
       zStart: crossStep2End,
       zEnd: CROSS_AISLE.zEnd,
       topY: CROSS_AISLE.floorY,
+      riserH: 0.12,
       hasLed: false,
     },
   )
 
-  // Rows D..I: two half-height stone stair treads each
   for (let i = 3; i < ROW_CONFIGS.length; i++) {
     const prevFloorY = i === 3 ? CROSS_AISLE.floorY : ROW_CONFIGS[i - 1].floorY
     const curr = ROW_CONFIGS[i]
     const midZ = (curr.platformZStart + curr.platformZEnd) * 0.5
     const midY = (prevFloorY + curr.floorY) * 0.5
+    const stepH = (curr.floorY - prevFloorY) * 0.5
     treads.push(
       {
         key: `aisle-${curr.row}-1`,
         zStart: curr.platformZStart,
         zEnd: midZ,
         topY: midY,
+        riserH: stepH,
         hasLed: true,
       },
       {
@@ -110,6 +121,7 @@ function buildAisleTreads(): AisleTread[] {
         zStart: midZ,
         zEnd: curr.platformZEnd,
         topY: curr.floorY,
+        riserH: stepH,
         hasLed: true,
       },
     )
@@ -130,42 +142,78 @@ export function AuditoriumShell() {
 
   const sideFlutedTex = useMemo(() => createFlutedWallTextures(12, 1), [])
   const backFlutedTex = useMemo(() => createFlutedWallTextures(7, 1), [])
-  const carpetTex = useMemo(() => createCarpetRiserTextures(9, 3), [])
+  const carpetTex = useMemo(() => createCarpetRiserTextures(10, 3), [])
   const stoneTex = useMemo(() => createAisleStoneTextures(1.5, 1), [])
+  const walnutTex = useMemo(() => createWalnutVeneerTextures(), [])
+  const linenTex = useMemo(() => createLinenAcousticTexture(), [])
   const haloTex = useMemo(() => createDownlightHaloTexture(), [])
+  const stairWashTex = useMemo(() => createStairWashTexture(), [])
+
+  const rowMarkerTextures = useMemo(
+    () =>
+      Object.fromEntries(
+        ROW_CONFIGS.map((r) => [r.row, createRowMarkerTexture(r.row)]),
+      ),
+    [],
+  )
 
   const stairLedMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#FFB45C',
-        emissive: '#FFB45C',
-        emissiveIntensity: 2.5,
-        roughness: 0.3,
+        color: '#E8B26C',
+        emissive: '#E8B26C',
+        emissiveIntensity: 1.45,
+        roughness: 0.35,
         toneMapped: true,
       }),
     [],
   )
 
-  const stairBounceMaterial = useMemo(
+  const stairWashMaterial = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        color: '#FF9E3D',
+        map: stairWashTex,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.34,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        toneMapped: false,
+        toneMapped: true,
       }),
-    [],
+    [stairWashTex],
   )
 
   const crossLedMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#FFB45C',
-        emissive: '#FFAD4D',
-        emissiveIntensity: 2.6,
-        roughness: 0.28,
+        color: '#E8B26C',
+        emissive: '#E8B26C',
+        emissiveIntensity: 1.35,
+        roughness: 0.35,
+        toneMapped: true,
+      }),
+    [],
+  )
+
+  const coveLedMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#E8BE84',
+        emissive: '#E8BE84',
+        emissiveIntensity: 1.15,
+        roughness: 0.4,
+        toneMapped: true,
+      }),
+    [],
+  )
+
+  const coveGrazeMaterial = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#FFE0B2',
+        transparent: true,
+        opacity: 0.14,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
         toneMapped: true,
       }),
     [],
@@ -176,8 +224,8 @@ export function AuditoriumShell() {
       new THREE.MeshStandardMaterial({
         color: '#FFE4B5',
         emissive: '#FFE4B5',
-        emissiveIntensity: 4.0,
-        roughness: 0.18,
+        emissiveIntensity: 3.4,
+        roughness: 0.22,
         toneMapped: false,
       }),
     [],
@@ -187,17 +235,16 @@ export function AuditoriumShell() {
     const carpetTop = new THREE.MeshStandardMaterial({
       map: carpetTex.map,
       bumpMap: carpetTex.bumpMap,
-      bumpScale: 0.024,
+      bumpScale: 0.022,
       roughnessMap: carpetTex.roughnessMap,
       roughness: 1,
-      metalness: 0.02,
+      metalness: 0.03,
     })
     const riserDark = new THREE.MeshStandardMaterial({
-      color: '#201B20',
+      color: '#19151B',
       roughness: 0.94,
-      metalness: 0.02,
+      metalness: 0.03,
     })
-    // BoxGeometry face order: +x, -x, +y (top tread), -y, +z (back), -z (front riser)
     return {
       array: [riserDark, riserDark, carpetTop, riserDark, riserDark, riserDark],
       carpetTop,
@@ -206,8 +253,10 @@ export function AuditoriumShell() {
   }, [carpetTex])
 
   const stairLedRef = useRef<THREE.MeshStandardMaterial | null>(null)
-  const stairBounceRef = useRef<THREE.MeshBasicMaterial | null>(null)
+  const stairWashRef = useRef<THREE.MeshBasicMaterial | null>(null)
   const crossLedRef = useRef<THREE.MeshStandardMaterial | null>(null)
+  const coveLedRef = useRef<THREE.MeshStandardMaterial | null>(null)
+  const coveGrazeRef = useRef<THREE.MeshBasicMaterial | null>(null)
   const downlightLensRef = useRef<THREE.MeshStandardMaterial | null>(null)
   const downlightHaloRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([])
   const ceilingFillLightRefs = useRef<(THREE.PointLight | null)[]>([])
@@ -215,21 +264,27 @@ export function AuditoriumShell() {
 
   useEffect(() => {
     stairLedRef.current = stairLedMaterial
-    stairBounceRef.current = stairBounceMaterial
+    stairWashRef.current = stairWashMaterial
     crossLedRef.current = crossLedMaterial
+    coveLedRef.current = coveLedMaterial
+    coveGrazeRef.current = coveGrazeMaterial
     downlightLensRef.current = downlightLensMaterial
     return () => {
       stairLedMaterial.dispose()
-      stairBounceMaterial.dispose()
+      stairWashMaterial.dispose()
       crossLedMaterial.dispose()
+      coveLedMaterial.dispose()
+      coveGrazeMaterial.dispose()
       downlightLensMaterial.dispose()
       deckMaterials.carpetTop.dispose()
       deckMaterials.riserDark.dispose()
     }
   }, [
     stairLedMaterial,
-    stairBounceMaterial,
+    stairWashMaterial,
     crossLedMaterial,
+    coveLedMaterial,
+    coveGrazeMaterial,
     downlightLensMaterial,
     deckMaterials,
   ])
@@ -241,25 +296,31 @@ export function AuditoriumShell() {
     const f = currentFactor.current
 
     if (stairLedRef.current) {
-      stairLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.95, 2.5, f)
+      stairLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.55, 1.45, f)
     }
-    if (stairBounceRef.current) {
-      stairBounceRef.current.opacity = THREE.MathUtils.lerp(0.18, 0.42, f)
+    if (stairWashRef.current) {
+      stairWashRef.current.opacity = THREE.MathUtils.lerp(0.22, 0.34, f)
     }
     if (crossLedRef.current) {
-      crossLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(1.0, 2.6, f)
+      crossLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.5, 1.35, f)
+    }
+    if (coveLedRef.current) {
+      coveLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.08, 1.15, f)
+    }
+    if (coveGrazeRef.current) {
+      coveGrazeRef.current.opacity = THREE.MathUtils.lerp(0.02, 0.14, f)
     }
     if (downlightLensRef.current) {
-      downlightLensRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.04, 4.0, f)
+      downlightLensRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.02, 3.4, f)
     }
     for (const mat of downlightHaloRefs.current) {
       if (mat) {
-        mat.opacity = THREE.MathUtils.lerp(0.0, 0.85, f)
+        mat.opacity = THREE.MathUtils.lerp(0.0, 0.72, f)
       }
     }
     for (const light of ceilingFillLightRefs.current) {
       if (light) {
-        light.intensity = THREE.MathUtils.lerp(0.0, 3.6, f)
+        light.intensity = THREE.MathUtils.lerp(0.0, 3.2, f)
       }
     }
   })
@@ -277,15 +338,13 @@ export function AuditoriumShell() {
   const deckWidth = ROOM.seatBlockHalfWidth * 2
   const aisleCenterX = ROOM.seatBlockHalfWidth + ROOM.aisleWidth * 0.5
 
-  // Proscenium opening coordinates (strictly zero overlap inside [7.4 x 3.3])
-  const screenLeft = -ROOM.screenWidth * 0.5 // -3.70
-  const screenRight = ROOM.screenWidth * 0.5 // +3.70
-  const screenBottom = ROOM.screenCenterY - ROOM.screenHeight * 0.5 // 1.20
-  const screenTop = ROOM.screenCenterY + ROOM.screenHeight * 0.5 // 4.50
-  const prosceniumDepth = ROOM.screenRecessDepth // 0.48
-  const prosceniumZ = ROOM.screenZ - prosceniumDepth * 0.5 // -7.84
+  const screenLeft = -ROOM.screenWidth * 0.5
+  const screenRight = ROOM.screenWidth * 0.5
+  const screenBottom = ROOM.screenCenterY - ROOM.screenHeight * 0.5
+  const screenTop = ROOM.screenCenterY + ROOM.screenHeight * 0.5
+  const prosceniumDepth = ROOM.screenRecessDepth
+  const prosceniumZ = ROOM.screenZ - prosceniumDepth * 0.5
 
-  // Handrail slope along stepped aisle
   const railZStart = -3.4
   const railZEnd = 8.4
   const railYStart = 0.92
@@ -300,7 +359,7 @@ export function AuditoriumShell() {
 
   return (
     <group name="auditorium-shell">
-      {/* 1. Front Apron Floor (sealed to recess back) */}
+      {/* 1. Front Apron Floor (obsidian-espresso herringbone wool carpet) */}
       <mesh
         position={[0, frontApronY, (frontApronStartZ + frontApronEndZ) * 0.5]}
         receiveShadow
@@ -309,7 +368,7 @@ export function AuditoriumShell() {
         <boxGeometry args={[ROOM.width, frontApronH, frontApronLen]} />
       </mesh>
 
-      {/* 2. Stadium Seating Decks (Rows A - I, span [-3.78, +3.78]) with dark riser fronts & bronze edge trims */}
+      {/* 2. Stadium Seating Decks (Rows A - I) */}
       {ROW_CONFIGS.map((row) => {
         const depth = row.platformZEnd - row.platformZStart
         const centerZ = (row.platformZStart + row.platformZEnd) * 0.5
@@ -325,13 +384,13 @@ export function AuditoriumShell() {
               <boxGeometry args={[deckWidth, height, depth]} />
             </mesh>
 
-            {/* Slim brushed dark-bronze/champagne architectural nosing strip along front top lip */}
+            {/* Slim brushed dark-bronze architectural nosing along front top lip */}
             <mesh
-              position={[0, row.floorY - 0.008, row.platformZStart + 0.016]}
+              position={[0, row.floorY - 0.008, row.platformZStart + 0.014]}
               receiveShadow
             >
-              <boxGeometry args={[deckWidth, 0.022, 0.04]} />
-              <meshStandardMaterial color="#6E5B4B" metalness={0.65} roughness={0.38} />
+              <boxGeometry args={[deckWidth, 0.02, 0.036]} />
+              <meshStandardMaterial color="#5A4939" metalness={0.68} roughness={0.38} />
             </mesh>
           </group>
         )
@@ -349,7 +408,6 @@ export function AuditoriumShell() {
 
         return (
           <group name="cross-aisle">
-            {/* Seating-width cross-aisle deck */}
             <mesh
               position={[0, crossY, crossCenterZ]}
               receiveShadow
@@ -359,7 +417,6 @@ export function AuditoriumShell() {
               <boxGeometry args={[deckWidth, crossH, crossCenterLen]} />
             </mesh>
 
-            {/* Left & Right cross-aisle landings aligned with stone steps */}
             {[-aisleCenterX, aisleCenterX].map((xPos, idx) => (
               <mesh
                 key={`cross-side-${idx}`}
@@ -378,46 +435,64 @@ export function AuditoriumShell() {
               </mesh>
             ))}
 
-            {/* Continuous brushed champagne-brass front lip */}
+            {/* Crisp champagne-brass hairline inlay + hidden underside soft amber wash */}
             <mesh
-              position={[0, CROSS_AISLE.floorY - 0.008, CROSS_AISLE.zStart + 0.014]}
+              position={[0, CROSS_AISLE.floorY - 0.007, CROSS_AISLE.zStart + 0.004]}
               receiveShadow
             >
-              <boxGeometry args={[deckWidth, 0.024, 0.044]} />
-              <meshStandardMaterial color="#D4AF72" metalness={0.85} roughness={0.25} />
+              <boxGeometry args={[deckWidth, 0.014, 0.036]} />
+              <meshStandardMaterial color="#C7A770" metalness={0.86} roughness={0.26} />
             </mesh>
-
-            {/* Luminous recessed warm amber underside LED bar */}
             <mesh
-              position={[0, CROSS_AISLE.floorY - 0.03, CROSS_AISLE.zStart - 0.004]}
+              position={[0, CROSS_AISLE.floorY - 0.019, CROSS_AISLE.zStart + 0.006]}
               material={crossLedMaterial}
             >
-              <boxGeometry args={[deckWidth - 0.06, 0.018, 0.022]} />
+              <boxGeometry args={[deckWidth - 0.08, 0.008, 0.014]} />
+            </mesh>
+            <mesh
+              position={[0, CROSS_AISLE.floorY - 0.11, CROSS_AISLE.zStart - 0.003]}
+              rotation={[0, Math.PI, 0]}
+              material={stairWashMaterial}
+            >
+              <planeGeometry args={[deckWidth - 0.04, 0.18]} />
             </mesh>
           </group>
         )
       })()}
 
-      {/* 4. Front Modesty Rail along rear edge of Row C (z = -0.24, split away from side aisles) */}
+      {/* 4. Low Smoked Low-Iron Glass Modesty Rail behind Row C */}
       <group name="modesty-rail" position={[0, CROSS_AISLE.floorY, CROSS_AISLE.zStart + 0.045]}>
         {[-3.66, -1.83, 0, 1.83, 3.66].map((postX) => (
-          <mesh key={`rail-post-${postX}`} position={[postX, 0.205, 0]} castShadow>
-            <boxGeometry args={[0.032, 0.41, 0.032]} />
-            <meshStandardMaterial color="#1B191F" metalness={0.62} roughness={0.42} />
-          </mesh>
+          <group key={`rail-post-${postX}`} position={[postX, 0, 0]}>
+            <mesh position={[0, 0.205, 0]} castShadow>
+              <boxGeometry args={[0.028, 0.41, 0.028]} />
+              <meshStandardMaterial color="#18161C" metalness={0.68} roughness={0.38} />
+            </mesh>
+            {/* Satin brushed-brass stanchion base & top collars */}
+            <mesh position={[0, 0.018, 0]}>
+              <boxGeometry args={[0.042, 0.026, 0.042]} />
+              <meshStandardMaterial color="#C7A770" metalness={0.86} roughness={0.26} />
+            </mesh>
+            <mesh position={[0, 0.392, 0]}>
+              <boxGeometry args={[0.038, 0.02, 0.038]} />
+              <meshStandardMaterial color="#C7A770" metalness={0.86} roughness={0.26} />
+            </mesh>
+          </group>
         ))}
+        {/* Crisp chamfered brushed-brass top rail */}
         <mesh position={[0, 0.415, 0]} castShadow>
-          <boxGeometry args={[7.42, 0.026, 0.05]} />
-          <meshStandardMaterial color="#C8A064" metalness={0.84} roughness={0.28} />
+          <boxGeometry args={[7.42, 0.024, 0.046]} />
+          <meshStandardMaterial color="#C7A770" metalness={0.88} roughness={0.24} />
         </mesh>
+        {/* Smoked low-iron glass infill */}
         <mesh position={[0, 0.21, 0]}>
-          <boxGeometry args={[7.32, 0.36, 0.012]} />
+          <boxGeometry args={[7.32, 0.36, 0.01]} />
           <meshPhysicalMaterial
-            color="#1A1E28"
+            color="#1B202A"
             transparent
-            opacity={0.24}
-            roughness={0.14}
-            metalness={0.08}
+            opacity={0.36}
+            roughness={0.1}
+            metalness={0.15}
           />
         </mesh>
       </group>
@@ -438,10 +513,12 @@ export function AuditoriumShell() {
         )
       })()}
 
-      {/* 6. Left & Right Stepped Side Aisles with Stone Treads & Crisp LED Nosings */}
+      {/* 6. Stepped Side Aisles: Bullnose Indirect Under-Lip LEDs + Soft Riser Washes + Brass Row Plaques */}
       {[-1, 1].map((side) => {
         const xPos = side * aisleCenterX
         const curbX = side * ROOM.seatBlockHalfWidth
+        const plaqueRotY = side < 0 ? -Math.PI * 0.5 : Math.PI * 0.5
+
         return (
           <group key={`side-aisle-${side}`} name={side < 0 ? 'left-aisle' : 'right-aisle'}>
             {AISLE_TREADS.map((tread) => {
@@ -464,24 +541,29 @@ export function AuditoriumShell() {
 
                   {tread.hasLed && (
                     <>
-                      {/* Brushed dark-bronze stair nosing cap */}
-                      <mesh position={[xPos, tread.topY - 0.004, tread.zStart + 0.018]}>
-                        <boxGeometry args={[ROOM.aisleWidth - 0.02, 0.012, 0.04]} />
-                        <meshStandardMaterial color="#4D4239" metalness={0.72} roughness={0.35} />
+                      {/* Projecting dark-bronze chamfered bullnose lip overhanging 0.026m */}
+                      <mesh position={[xPos, tread.topY - 0.011, tread.zStart + 0.001]}>
+                        <boxGeometry args={[ROOM.aisleWidth - 0.01, 0.024, 0.054]} />
+                        <meshStandardMaterial color="#2F2622" metalness={0.65} roughness={0.36} />
                       </mesh>
-                      {/* Thick continuous warm glowing LED safety strip along front top edge */}
+                      {/* Ultra-slim indirect LED strip tucked beneath the bullnose lip */}
                       <mesh
-                        position={[xPos, tread.topY - 0.022, tread.zStart - 0.005]}
+                        position={[xPos, tread.topY - 0.028, tread.zStart + 0.006]}
                         material={stairLedMaterial}
                       >
-                        <boxGeometry args={[ROOM.aisleWidth - 0.05, 0.036, 0.05]} />
+                        <boxGeometry args={[ROOM.aisleWidth - 0.08, 0.01, 0.016]} />
                       </mesh>
-                      {/* Subtle warm contact bounce glow strip underneath */}
+                      {/* Delicate soft vertical amber riser wash quad */}
                       <mesh
-                        position={[xPos, tread.topY - 0.036, tread.zStart - 0.006]}
-                        material={stairBounceMaterial}
+                        position={[
+                          xPos,
+                          tread.topY - 0.028 - tread.riserH * 0.45,
+                          tread.zStart - 0.004,
+                        ]}
+                        rotation={[0, Math.PI, 0]}
+                        material={stairWashMaterial}
                       >
-                        <boxGeometry args={[ROOM.aisleWidth - 0.06, 0.012, 0.018]} />
+                        <planeGeometry args={[ROOM.aisleWidth - 0.04, tread.riserH * 0.92]} />
                       </mesh>
                     </>
                   )}
@@ -489,32 +571,49 @@ export function AuditoriumShell() {
               )
             })}
 
-            {/* Architectural Cheek Kickplates between seat decks and side aisles */}
+            {/* Cheek Kickplates + Flush Brushed Champagne-Brass Row Markers (A - I) */}
             {ROW_CONFIGS.map((row) => {
               const depth = row.platformZEnd - row.platformZStart
               const centerZ = (row.platformZStart + row.platformZEnd) * 0.5
               return (
-                <mesh
-                  key={`cheek-${side}-${row.row}`}
-                  position={[curbX, row.floorY + 0.008, centerZ]}
-                  castShadow
-                  receiveShadow
-                >
-                  <boxGeometry args={[0.046, 0.036, depth + 0.02]} />
-                  <meshStandardMaterial color="#342C2B" metalness={0.55} roughness={0.46} />
-                </mesh>
+                <group key={`cheek-${side}-${row.row}`}>
+                  <mesh
+                    position={[curbX, row.floorY + 0.008, centerZ]}
+                    castShadow
+                    receiveShadow
+                  >
+                    <boxGeometry args={[0.046, 0.036, depth + 0.02]} />
+                    <meshStandardMaterial color="#2D2624" metalness={0.58} roughness={0.44} />
+                  </mesh>
+                  {/* Row marker tab & crisp matte-black/champagne-brass plaque */}
+                  <mesh position={[curbX, row.floorY + 0.068, row.seatZ - 0.14]}>
+                    <boxGeometry args={[0.044, 0.104, 0.104]} />
+                    <meshStandardMaterial color="#18151B" metalness={0.55} roughness={0.48} />
+                  </mesh>
+                  <mesh
+                    position={[
+                      curbX + side * 0.024,
+                      row.floorY + 0.068,
+                      row.seatZ - 0.14,
+                    ]}
+                    rotation={[0, plaqueRotY, 0]}
+                  >
+                    <planeGeometry args={[0.09, 0.09]} />
+                    <meshBasicMaterial map={rowMarkerTextures[row.row]} />
+                  </mesh>
+                </group>
               )
             })}
 
-            {/* Wall-mounted Brushed Bronze Handrail along stepped aisle rake */}
+            {/* Wall-mounted Brushed Brass Handrail */}
             <group name={`handrail-${side}`}>
               <mesh
                 position={[side * (ROOM.halfWidth - 0.08), railMidY, railMidZ]}
                 rotation={[-railPitch + Math.PI * 0.5, 0, 0]}
                 castShadow
               >
-                <cylinderGeometry args={[0.02, 0.02, railLength, 16]} />
-                <meshStandardMaterial color="#C8A064" metalness={0.86} roughness={0.26} />
+                <cylinderGeometry args={[0.019, 0.019, railLength, 16]} />
+                <meshStandardMaterial color="#C7A770" metalness={0.88} roughness={0.25} />
               </mesh>
               {railBracketZ.map((bz) => {
                 const t = (bz - railZStart) / railDz
@@ -525,7 +624,7 @@ export function AuditoriumShell() {
                     position={[side * (ROOM.halfWidth - 0.04), by, bz]}
                     rotation={[0, 0, Math.PI * 0.5]}
                   >
-                    <cylinderGeometry args={[0.011, 0.011, 0.09, 10]} />
+                    <cylinderGeometry args={[0.01, 0.01, 0.09, 10]} />
                     <meshStandardMaterial color="#2A262D" metalness={0.72} roughness={0.38} />
                   </mesh>
                 )
@@ -535,7 +634,7 @@ export function AuditoriumShell() {
         )
       })}
 
-      {/* 7. Fluted Acoustic Side Walls (x = +-5.00) & Crown Soffit Reveals */}
+      {/* 7. Fluted Acoustic Side Walls, Smoked-Walnut Pilasters + Brass Reveals & Perimeter Cove */}
       {[-1, 1].map((side) => (
         <group key={`side-wall-${side}`}>
           <mesh
@@ -546,117 +645,195 @@ export function AuditoriumShell() {
             <meshStandardMaterial
               map={sideFlutedTex.map}
               bumpMap={sideFlutedTex.bumpMap}
-              bumpScale={0.045}
+              bumpScale={0.048}
               roughnessMap={sideFlutedTex.roughnessMap}
               roughness={1}
-              metalness={0.08}
+              metalness={0.12}
             />
           </mesh>
 
-          {/* Upper frieze crown soffit lip creating shadow reveal at y = 5.65m */}
-          <mesh position={[side * (ROOM.halfWidth - 0.06), 5.93, wallCenterZ]} receiveShadow>
-            <boxGeometry args={[0.14, 0.55, wallLength]} />
-            <meshStandardMaterial color="#1C1A20" roughness={0.86} metalness={0.1} />
+          {/* 4 Slim Vertical Smoked-Walnut Pilasters between sconce bays with brass reveal strips */}
+          {PILASTER_Z.map((pz) => (
+            <group key={`pilaster-${side}-${pz}`} position={[side * (ROOM.halfWidth - 0.022), 2.8, pz]}>
+              <mesh receiveShadow>
+                <boxGeometry args={[0.045, 5.7, 0.18]} />
+                <meshStandardMaterial
+                  map={walnutTex.map}
+                  bumpMap={walnutTex.bumpMap}
+                  bumpScale={0.008}
+                  roughnessMap={walnutTex.roughnessMap}
+                  roughness={0.92}
+                  metalness={0.08}
+                />
+              </mesh>
+              {/* Whisper-thin vertical brushed-brass reveal strips */}
+              {([-0.096, 0.096] as const).map((rz) => (
+                <mesh key={`rev-${rz}`} position={[-side * 0.012, 0, rz]}>
+                  <boxGeometry args={[0.022, 5.7, 0.012]} />
+                  <meshStandardMaterial color="#C7A770" metalness={0.86} roughness={0.26} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+
+          {/* Upper frieze crown soffit trough */}
+          <mesh position={[side * (ROOM.halfWidth - 0.12), 5.93, wallCenterZ]} receiveShadow>
+            <boxGeometry args={[0.24, 0.55, wallLength]} />
+            <meshStandardMaterial color="#18161C" roughness={0.86} metalness={0.1} />
           </mesh>
-          <mesh position={[side * (ROOM.halfWidth - 0.03), 5.65, wallCenterZ]}>
-            <boxGeometry args={[0.08, 0.032, wallLength]} />
+          <mesh position={[side * (ROOM.halfWidth - 0.24), 5.66, wallCenterZ]}>
+            <boxGeometry args={[0.05, 0.032, wallLength]} />
             <meshStandardMaterial color="#3A343E" metalness={0.5} roughness={0.44} />
+          </mesh>
+
+          {/* Continuous recessed warm indirect ceiling cove strip + subtle soffit graze */}
+          <mesh
+            position={[side * (ROOM.halfWidth - 0.28), 5.72, wallCenterZ]}
+            material={coveLedMaterial}
+          >
+            <boxGeometry args={[0.024, 0.02, wallLength - 0.6]} />
+          </mesh>
+          <mesh
+            position={[side * (ROOM.halfWidth - 0.44), 6.185, wallCenterZ]}
+            rotation={[Math.PI * 0.5, 0, 0]}
+            material={coveGrazeMaterial}
+          >
+            <planeGeometry args={[0.45, wallLength - 0.6]} />
           </mesh>
         </group>
       ))}
 
-      {/* 8. Fluted Back Wall (z = +9.60) with Acoustic Diffusers & Exit Doors */}
+      {/* 8. Boutique Rear Wall: Linen Acoustic Panels, Walnut/Brass Moldings, Projection Port & Exit Doors */}
       <group name="back-wall">
         <mesh position={[0, wallCenterY, ROOM.backWallZ + 0.12]} receiveShadow>
           <boxGeometry args={[ROOM.width + 0.48, wallHeight, 0.24]} />
           <meshStandardMaterial
             map={backFlutedTex.map}
             bumpMap={backFlutedTex.bumpMap}
-            bumpScale={0.045}
+            bumpScale={0.048}
             roughnessMap={backFlutedTex.roughnessMap}
             roughness={1}
-            metalness={0.08}
+            metalness={0.12}
           />
         </mesh>
 
         <mesh position={[0, 5.93, ROOM.backWallZ - 0.06]} receiveShadow>
           <boxGeometry args={[ROOM.width, 0.55, 0.14]} />
-          <meshStandardMaterial color="#1C1A20" roughness={0.86} metalness={0.1} />
+          <meshStandardMaterial color="#18161C" roughness={0.86} metalness={0.1} />
         </mesh>
 
-        {[-1.55, 0, 1.55].map((panelX) => (
+        {/* 3 Layered Recessed Acoustic Linen Panels framed in smoked walnut & hairline brass */}
+        {[-1.58, 0, 1.58].map((panelX) => (
           <group
-            key={`back-diffuser-${panelX}`}
-            position={[panelX, 4.15, ROOM.backWallZ - 0.025]}
+            key={`back-linen-${panelX}`}
+            position={[panelX, panelX === 0 ? 3.55 : 4.05, ROOM.backWallZ - 0.022]}
           >
+            {/* Outer smoked-walnut molding frame */}
             <mesh>
-              <boxGeometry args={[1.18, 2.35, 0.05]} />
-              <meshStandardMaterial color="#2C2831" metalness={0.35} roughness={0.52} />
+              <boxGeometry args={[1.22, panelX === 0 ? 1.45 : 2.38, 0.045]} />
+              <meshStandardMaterial
+                map={walnutTex.map}
+                bumpMap={walnutTex.bumpMap}
+                bumpScale={0.008}
+                roughnessMap={walnutTex.roughnessMap}
+                roughness={0.92}
+                metalness={0.08}
+              />
             </mesh>
-            <mesh position={[0, 0, -0.01]}>
-              <boxGeometry args={[1.08, 2.25, 0.045]} />
-              <meshStandardMaterial color="#1B191F" roughness={0.92} metalness={0.03} />
+            {/* Hairline brushed-brass inner picture fillet */}
+            <mesh position={[0, 0, -0.008]}>
+              <boxGeometry args={[1.1, panelX === 0 ? 1.33 : 2.26, 0.04]} />
+              <meshStandardMaterial color="#C7A770" metalness={0.86} roughness={0.28} />
+            </mesh>
+            {/* Fine woven acoustic linen fabric panel */}
+            <mesh position={[0, 0, -0.015]}>
+              <boxGeometry args={[1.06, panelX === 0 ? 1.29 : 2.22, 0.036]} />
+              <meshStandardMaterial
+                map={linenTex.map}
+                bumpMap={linenTex.bumpMap}
+                bumpScale={0.012}
+                roughnessMap={linenTex.roughnessMap}
+                roughness={1}
+                metalness={0.03}
+              />
             </mesh>
           </group>
         ))}
 
+        {/* Centered High Projection Booth Port Window (0.85m x 0.42m at y = 4.65m) */}
+        <group name="projection-port" position={[0, 4.65, ROOM.backWallZ - 0.055]}>
+          {/* Matte-black bevel frame */}
+          <mesh>
+            <boxGeometry args={[0.98, 0.54, 0.075]} />
+            <meshStandardMaterial color="#121115" metalness={0.55} roughness={0.44} />
+          </mesh>
+          {/* Thin brushed-bronze inner lip */}
+          <mesh position={[0, 0, -0.018]}>
+            <boxGeometry args={[0.88, 0.45, 0.05]} />
+            <meshStandardMaterial color="#5E4C3B" metalness={0.7} roughness={0.34} />
+          </mesh>
+          {/* Dark reflective anti-glare optical glass */}
+          <mesh position={[0, 0, -0.038]}>
+            <planeGeometry args={[0.85, 0.42]} />
+            <meshStandardMaterial color="#101620" metalness={0.82} roughness={0.08} />
+          </mesh>
+        </group>
+
+        {/* Two Symmetrical Double Exit Doors with Slim Champagne-Brass Vertical Pulls & Subtle Transom */}
         {[-3.45, 3.45].map((doorX) => (
           <group
             key={`exit-door-${doorX}`}
             position={[doorX, BACK_WALL_MARGIN.floorY + 1.075, ROOM.backWallZ - 0.02]}
           >
             <mesh>
-              <boxGeometry args={[1.38, 2.15, 0.06]} />
-              <meshStandardMaterial color="#25222A" metalness={0.52} roughness={0.44} />
+              <boxGeometry args={[1.4, 2.16, 0.064]} />
+              <meshStandardMaterial color="#1F1C23" metalness={0.52} roughness={0.44} />
             </mesh>
             {[-0.315, 0.315].map((leafX, idx) => (
-              <group key={`leaf-${idx}`} position={[leafX, 0, -0.015]}>
+              <group key={`leaf-${idx}`} position={[leafX, 0, -0.016]}>
                 <mesh>
                   <boxGeometry args={[0.6, 2.04, 0.04]} />
-                  <meshStandardMaterial color="#18161C" roughness={0.76} metalness={0.18} />
+                  <meshStandardMaterial color="#141218" roughness={0.72} metalness={0.18} />
                 </mesh>
-                <mesh position={[idx === 0 ? 0.22 : -0.22, -0.04, -0.032]}>
-                  <boxGeometry args={[0.022, 0.32, 0.025]} />
-                  <meshStandardMaterial color="#B5915C" metalness={0.82} roughness={0.32} />
+                {/* Slim champagne-brass vertical pull bar */}
+                <mesh position={[idx === 0 ? 0.22 : -0.22, -0.02, -0.032]}>
+                  <boxGeometry args={[0.018, 0.42, 0.024]} />
+                  <meshStandardMaterial color="#C7A770" metalness={0.88} roughness={0.24} />
                 </mesh>
               </group>
             ))}
-            <mesh position={[0, 1.18, -0.02]}>
-              <boxGeometry args={[0.28, 0.055, 0.02]} />
+            {/* Understated dark emerald/sage architectural glass transom */}
+            <mesh position={[0, 1.18, -0.022]}>
+              <boxGeometry args={[0.28, 0.048, 0.02]} />
               <meshStandardMaterial
-                color="#5CA379"
-                emissive="#5CA379"
-                emissiveIntensity={0.55}
-                roughness={0.38}
+                color="#3D6B55"
+                emissive="#3D6B55"
+                emissiveIntensity={0.22}
+                roughness={0.35}
               />
             </mesh>
           </group>
         ))}
       </group>
 
-      {/* 9. Recessed Projection Screen Proscenium Wall (z = -7.60) — zero overlap into screen opening */}
+      {/* 9. Recessed Projection Screen Proscenium Wall + Dark Brushed-Bronze Inner Bevel Molding */}
       <group name="proscenium-wall">
-        {/* Left pillar */}
         <mesh
           position={[(-ROOM.halfWidth + screenLeft) * 0.5, wallCenterY, prosceniumZ]}
           receiveShadow={false}
           castShadow={false}
         >
           <boxGeometry args={[ROOM.halfWidth + screenLeft, wallHeight, prosceniumDepth]} />
-          <meshStandardMaterial color="#141218" roughness={0.92} metalness={0.05} />
+          <meshStandardMaterial color="#121016" roughness={0.92} metalness={0.05} />
         </mesh>
-
-        {/* Right pillar */}
         <mesh
           position={[(ROOM.halfWidth + screenRight) * 0.5, wallCenterY, prosceniumZ]}
           receiveShadow={false}
           castShadow={false}
         >
           <boxGeometry args={[ROOM.halfWidth - screenRight, wallHeight, prosceniumDepth]} />
-          <meshStandardMaterial color="#141218" roughness={0.92} metalness={0.05} />
+          <meshStandardMaterial color="#121016" roughness={0.92} metalness={0.05} />
         </mesh>
-
-        {/* Bottom apron wall under screen */}
         <mesh
           position={[0, (FLOOR_UNDERSIDE_Y + screenBottom) * 0.5, prosceniumZ]}
           receiveShadow={false}
@@ -665,10 +842,8 @@ export function AuditoriumShell() {
           <boxGeometry
             args={[ROOM.screenWidth, screenBottom - FLOOR_UNDERSIDE_Y, prosceniumDepth]}
           />
-          <meshStandardMaterial color="#141218" roughness={0.92} metalness={0.05} />
+          <meshStandardMaterial color="#121016" roughness={0.92} metalness={0.05} />
         </mesh>
-
-        {/* Top header wall above screen */}
         <mesh
           position={[0, (screenTop + ROOM.ceilingY + 0.05) * 0.5, prosceniumZ]}
           receiveShadow={false}
@@ -677,28 +852,46 @@ export function AuditoriumShell() {
           <boxGeometry
             args={[ROOM.screenWidth, ROOM.ceilingY + 0.05 - screenTop, prosceniumDepth]}
           />
-          <meshStandardMaterial color="#141218" roughness={0.92} metalness={0.05} />
+          <meshStandardMaterial color="#121016" roughness={0.92} metalness={0.05} />
         </mesh>
 
-        {/* Stepped velvet-charcoal outer bevel frame strictly OUTSIDE [7.4 x 3.3] opening */}
+        {/* Stepped velvet-charcoal outer frame */}
         <mesh position={[0, screenBottom - 0.11, ROOM.screenZ + 0.035]}>
           <boxGeometry args={[ROOM.screenWidth + 0.44, 0.22, 0.07]} />
-          <meshStandardMaterial color="#1C1921" roughness={0.9} metalness={0.06} />
+          <meshStandardMaterial color="#1A171F" roughness={0.9} metalness={0.06} />
         </mesh>
         <mesh position={[0, screenTop + 0.11, ROOM.screenZ + 0.035]}>
           <boxGeometry args={[ROOM.screenWidth + 0.44, 0.22, 0.07]} />
-          <meshStandardMaterial color="#1C1921" roughness={0.9} metalness={0.06} />
+          <meshStandardMaterial color="#1A171F" roughness={0.9} metalness={0.06} />
         </mesh>
         <mesh position={[screenLeft - 0.11, ROOM.screenCenterY, ROOM.screenZ + 0.035]}>
           <boxGeometry args={[0.22, ROOM.screenHeight, 0.07]} />
-          <meshStandardMaterial color="#1C1921" roughness={0.9} metalness={0.06} />
+          <meshStandardMaterial color="#1A171F" roughness={0.9} metalness={0.06} />
         </mesh>
         <mesh position={[screenRight + 0.11, ROOM.screenCenterY, ROOM.screenZ + 0.035]}>
           <boxGeometry args={[0.22, ROOM.screenHeight, 0.07]} />
-          <meshStandardMaterial color="#1C1921" roughness={0.9} metalness={0.06} />
+          <meshStandardMaterial color="#1A171F" roughness={0.9} metalness={0.06} />
         </mesh>
 
-        {/* Subtle dark anodized horizontal wall-rail accent framing the screen recess */}
+        {/* Razor-thin dark brushed-bronze inner bevel molding */}
+        <mesh position={[0, screenBottom - 0.014, ROOM.screenZ + 0.072]}>
+          <boxGeometry args={[ROOM.screenWidth + 0.052, 0.026, 0.02]} />
+          <meshStandardMaterial color="#6E5842" metalness={0.72} roughness={0.34} />
+        </mesh>
+        <mesh position={[0, screenTop + 0.014, ROOM.screenZ + 0.072]}>
+          <boxGeometry args={[ROOM.screenWidth + 0.052, 0.026, 0.02]} />
+          <meshStandardMaterial color="#6E5842" metalness={0.72} roughness={0.34} />
+        </mesh>
+        <mesh position={[screenLeft - 0.014, ROOM.screenCenterY, ROOM.screenZ + 0.072]}>
+          <boxGeometry args={[0.026, ROOM.screenHeight, 0.02]} />
+          <meshStandardMaterial color="#6E5842" metalness={0.72} roughness={0.34} />
+        </mesh>
+        <mesh position={[screenRight + 0.014, ROOM.screenCenterY, ROOM.screenZ + 0.072]}>
+          <boxGeometry args={[0.026, ROOM.screenHeight, 0.02]} />
+          <meshStandardMaterial color="#6E5842" metalness={0.72} roughness={0.34} />
+        </mesh>
+
+        {/* Subtle anodized horizontal wall-rail accent */}
         <mesh position={[0, screenBottom - 0.24, ROOM.screenZ + 0.015]}>
           <boxGeometry args={[ROOM.width - 0.08, 0.028, 0.03]} />
           <meshStandardMaterial color="#231F26" metalness={0.45} roughness={0.5} />
@@ -708,22 +901,19 @@ export function AuditoriumShell() {
           <meshStandardMaterial color="#231F26" metalness={0.45} roughness={0.5} />
         </mesh>
 
-        {/* Sealed back wall behind screen recess */}
         <mesh position={[0, wallCenterY, ROOM.screenZ - prosceniumDepth - 0.06]}>
           <boxGeometry args={[ROOM.width + 0.48, wallHeight, 0.12]} />
           <meshStandardMaterial color="#0A090C" roughness={0.96} />
         </mesh>
       </group>
 
-      {/* 10. Ceiling Slab, 6 Transverse Acoustic Baffles & 10 Glowing Recessed Downlights */}
+      {/* 10. Ceiling Slab, Transverse Ribs & Refined Brass-Trimmed Recessed Downlights */}
       <group name="ceiling-and-baffles">
-        {/* Dark-charcoal ceiling slab (#25222A) */}
         <mesh position={[0, ROOM.ceilingY + 0.08, wallCenterZ]} receiveShadow>
           <boxGeometry args={[ROOM.width + 0.48, 0.16, wallLength]} />
-          <meshStandardMaterial color="#25222A" roughness={0.9} metalness={0.05} />
+          <meshStandardMaterial color="#221F27" roughness={0.9} metalness={0.05} />
         </mesh>
 
-        {/* 6 Transverse acoustic ceiling ribs (#1C1A20) */}
         {CEILING_BAFFLE_Z.map((bz) => (
           <mesh
             key={`baffle-${bz}`}
@@ -732,31 +922,34 @@ export function AuditoriumShell() {
             receiveShadow
           >
             <boxGeometry args={[ROOM.width, 0.18, 0.2]} />
-            <meshStandardMaterial color="#1C1A20" roughness={0.86} metalness={0.08} />
+            <meshStandardMaterial color="#19171D" roughness={0.86} metalness={0.08} />
           </mesh>
         ))}
 
-        {/* 10 Recessed circular ceiling downlights (2 columns x 5 bays, facing straight down) */}
         {DOWNLIGHT_BAY_Z.map((dz, rowIdx) => (
           <group key={`downlight-row-${dz}`}>
             {DOWNLIGHT_X.map((dx, colIdx) => {
               const haloIndex = rowIdx * 2 + colIdx
               return (
                 <group key={`downlight-${dx}-${dz}`} position={[dx, ROOM.ceilingY, dz]}>
-                  {/* Dark recessed trim ring (radius 0.14m) */}
-                  <mesh position={[0, -0.01, 0]}>
-                    <cylinderGeometry args={[0.14, 0.14, 0.02, 28]} />
-                    <meshStandardMaterial color="#19171E" metalness={0.62} roughness={0.42} />
+                  {/* Deep dark baffle bezel */}
+                  <mesh position={[0, -0.012, 0]}>
+                    <cylinderGeometry args={[0.145, 0.145, 0.024, 28]} />
+                    <meshStandardMaterial color="#141218" metalness={0.62} roughness={0.44} />
                   </mesh>
-                  {/* Bright warm emissive lens disc facing down */}
+                  {/* Delicate brushed champagne-brass inner trim ring */}
+                  <mesh position={[0, -0.025, 0]} rotation={[Math.PI * 0.5, 0, 0]}>
+                    <torusGeometry args={[0.104, 0.008, 10, 28]} />
+                    <meshStandardMaterial color="#C7A770" metalness={0.88} roughness={0.24} />
+                  </mesh>
+                  {/* Crisp soft warm recessed lens core */}
                   <mesh
                     position={[0, -0.022, 0]}
                     rotation={[Math.PI * 0.5, 0, 0]}
                     material={downlightLensMaterial}
                   >
-                    <circleGeometry args={[0.102, 24]} />
+                    <circleGeometry args={[0.096, 24]} />
                   </mesh>
-                  {/* Soft feathered additive warm glow halo disc (0.55m wide, 0.02m below trim ring) */}
                   <mesh position={[0, -0.04, 0]} rotation={[Math.PI * 0.5, 0, 0]}>
                     <planeGeometry args={[0.55, 0.55]} />
                     <meshBasicMaterial
@@ -765,7 +958,7 @@ export function AuditoriumShell() {
                       }}
                       map={haloTex}
                       transparent
-                      opacity={0.85}
+                      opacity={0.72}
                       blending={THREE.AdditiveBlending}
                       depthWrite={false}
                       toneMapped={false}
@@ -775,14 +968,13 @@ export function AuditoriumShell() {
               )
             })}
 
-            {/* Centered ceiling PointLight fill tuned for rich dark-charcoal ACES contrast */}
             <pointLight
               ref={(el) => {
                 ceilingFillLightRefs.current[rowIdx] = el
               }}
               position={[0, 5.4, dz]}
-              color="#FFDDB5"
-              intensity={3.6}
+              color="#FFE1B8"
+              intensity={3.2}
               distance={12}
               decay={1.8}
             />
