@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import gsap from 'gsap'
-import { ROOM, SEAT_EYE_HEIGHT, SEAT_MAP } from '../../data/cinema'
+import { CROSS_AISLE, ROOM, ROW_CONFIGS, SEAT_EYE_HEIGHT, SEAT_MAP } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { interactionState } from '../../three/interactionState'
 
@@ -19,8 +19,105 @@ const POSE_B = {
   fov: 50,
 }
 
+const HALL_BOUNDS = {
+  minX: -ROOM.halfWidth + 0.5, // -4.50 (clears fluted walls + sconce fixtures)
+  maxX: ROOM.halfWidth - 0.5, // 4.50
+  minY: 0.9, // clears front apron floor
+  maxY: ROOM.ceilingY - 0.62, // 5.58 (clears ceiling ribs safely)
+  minZ: ROOM.screenZ + 0.7, // -6.90 (clears recessed screen wall)
+  maxZ: ROOM.backWallZ - 0.75, // 8.85 (clears rear wall & exit doors)
+} as const
+
+const OVERVIEW_MIN_DISTANCE = 2.6
+const OVERVIEW_MAX_DISTANCE = 11.5
+const OVERVIEW_MIN_POLAR = 0.3
+const OVERVIEW_MAX_POLAR = Math.PI * 0.47
+const OVERVIEW_ZOOM_SPEED = 0.75
+const OVERVIEW_ROTATE_SPEED = 0.62
+
 const SEAT_ORBIT_RADIUS = 0.08
 const SEAT_FOV = 64
+
+// Module-level scratch vectors for zero-allocation per-frame ray-AABB slab clamping
+const _rayDir = new THREE.Vector3()
+const _candidate = new THREE.Vector3()
+
+function getFloorYAtZ(z: number): number {
+  if (z <= ROW_CONFIGS[0].platformZStart) return 0
+  if (z >= CROSS_AISLE.zStart && z <= CROSS_AISLE.zEnd) return CROSS_AISLE.floorY
+  for (let i = 0; i < ROW_CONFIGS.length; i++) {
+    const r = ROW_CONFIGS[i]
+    if (z >= r.platformZStart && z <= r.platformZEnd) {
+      return r.floorY
+    }
+  }
+  return ROW_CONFIGS[ROW_CONFIGS.length - 1].floorY
+}
+
+function getMinSafeY(x: number, z: number): number {
+  const overSeats = Math.abs(x) <= ROOM.seatBlockHalfWidth + 0.15
+  const clearance = overSeats ? 1.28 : 0.72
+  return Math.max(HALL_BOUNDS.minY, getFloorYAtZ(z) + clearance)
+}
+
+function clampCameraToHall(
+  camPos: THREE.Vector3,
+  target: THREE.Vector3,
+  maxRadius: number,
+): void {
+  _rayDir.subVectors(camPos, target)
+  const rawDist = _rayDir.length()
+  if (rawDist < 1e-5) return
+
+  _rayDir.multiplyScalar(1 / rawDist)
+  let tMax = Math.min(rawDist, maxRadius)
+
+  const EPS = 1e-6
+  if (_rayDir.x > EPS) {
+    tMax = Math.min(tMax, (HALL_BOUNDS.maxX - target.x) / _rayDir.x)
+  } else if (_rayDir.x < -EPS) {
+    tMax = Math.min(tMax, (HALL_BOUNDS.minX - target.x) / _rayDir.x)
+  }
+
+  if (_rayDir.y > EPS) {
+    tMax = Math.min(tMax, (HALL_BOUNDS.maxY - target.y) / _rayDir.y)
+  } else if (_rayDir.y < -EPS) {
+    tMax = Math.min(tMax, (HALL_BOUNDS.minY - target.y) / _rayDir.y)
+  }
+
+  if (_rayDir.z > EPS) {
+    tMax = Math.min(tMax, (HALL_BOUNDS.maxZ - target.z) / _rayDir.z)
+  } else if (_rayDir.z < -EPS) {
+    tMax = Math.min(tMax, (HALL_BOUNDS.minZ - target.z) / _rayDir.z)
+  }
+
+  tMax = Math.max(0.5, tMax)
+  _candidate.copy(target).addScaledVector(_rayDir, tMax)
+
+  // Ensure camera clears elevated rear seat headrests cleanly
+  const minSafeY = getMinSafeY(_candidate.x, _candidate.z)
+  if (_candidate.y < minSafeY) {
+    if (_rayDir.y < -EPS) {
+      const tFloor = (minSafeY - target.y) / _rayDir.y
+      if (tFloor > 0.5 && tFloor < tMax) {
+        _candidate.copy(target).addScaledVector(_rayDir, tFloor)
+      }
+    }
+    const postMinY = getMinSafeY(_candidate.x, _candidate.z)
+    if (_candidate.y < postMinY) {
+      _candidate.y = Math.min(HALL_BOUNDS.maxY, postMinY)
+    }
+  }
+
+  // Final guard so floating-point edge precision never slips past HALL_BOUNDS
+  _candidate.x = THREE.MathUtils.clamp(_candidate.x, HALL_BOUNDS.minX, HALL_BOUNDS.maxX)
+  _candidate.y = THREE.MathUtils.clamp(_candidate.y, HALL_BOUNDS.minY, HALL_BOUNDS.maxY)
+  _candidate.z = THREE.MathUtils.clamp(_candidate.z, HALL_BOUNDS.minZ, HALL_BOUNDS.maxZ)
+
+  if (_candidate.distanceToSquared(camPos) > 1e-8) {
+    camPos.copy(_candidate)
+  }
+}
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
@@ -30,11 +127,12 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 function applyOverviewLimits(controls: ComponentRef<typeof OrbitControls>) {
   controls.enablePan = false
   controls.enableZoom = true
-  controls.minDistance = 2.8
-  controls.maxDistance = 9.6
-  controls.minPolarAngle = 0.32
-  controls.maxPolarAngle = Math.PI * 0.47
-  controls.rotateSpeed = 0.62
+  controls.zoomSpeed = OVERVIEW_ZOOM_SPEED
+  controls.minDistance = OVERVIEW_MIN_DISTANCE
+  controls.maxDistance = OVERVIEW_MAX_DISTANCE
+  controls.minPolarAngle = OVERVIEW_MIN_POLAR
+  controls.maxPolarAngle = OVERVIEW_MAX_POLAR
+  controls.rotateSpeed = OVERVIEW_ROTATE_SPEED
 }
 
 function applySeatLimits(controls: ComponentRef<typeof OrbitControls>) {
@@ -99,6 +197,29 @@ export function CameraRig() {
     interactionState.isOrbitDragging = false
   }
 
+  // Clamp immediately whenever OrbitControls fires 'change' (never calls controls.update() -> zero recursion)
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    const perspCam = getThree().camera
+
+    const handleClamp = () => {
+      const state = useCinemaStore.getState()
+      if (state.viewMode !== 'overview' || state.isTransitioningCamera || introActiveRef.current) {
+        return
+      }
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.2, 2.2)
+      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.5, 2.0)
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -3.5, 5.0)
+      clampCameraToHall(perspCam.position, controls.target, OVERVIEW_MAX_DISTANCE)
+    }
+
+    controls.addEventListener('change', handleClamp)
+    return () => {
+      controls.removeEventListener('change', handleClamp)
+    }
+  }, [getThree])
+
   // Opening overhead establishing intro with subtle Executive tier wave -> Pose B
   useEffect(() => {
     const controls = controlsRef.current
@@ -116,6 +237,7 @@ export function CameraRig() {
         timelineRef.current.kill()
         timelineRef.current = null
       }
+      applyOverviewLimits(controls)
       controls.enabled = true
       setTransitioningCamera(false)
     }
@@ -266,7 +388,6 @@ export function CameraRig() {
       const startFov = perspCam.fov
       let lastFov = startFov
 
-      // End quaternion looking straight along lookDir toward screen center
       tempObj.position.copy(pose.camEnd)
       tempObj.lookAt(0, ROOM.screenCenterY, ROOM.screenZ)
       const qEnd = tempObj.quaternion.clone()
@@ -284,18 +405,17 @@ export function CameraRig() {
         const sideSign = pose.sx >= 0 ? -1 : 1
         const p0 = perspCam.position.clone()
         const p1 = new THREE.Vector3(
-          THREE.MathUtils.clamp(pose.sx + sideSign * 1.15, -4.55, 4.55),
-          THREE.MathUtils.clamp(pose.floorY + 2.25, 1.0, 5.65),
-          THREE.MathUtils.clamp(pose.sz - 2.35, -6.7, 8.8),
+          THREE.MathUtils.clamp(pose.sx + sideSign * 1.15, HALL_BOUNDS.minX, HALL_BOUNDS.maxX),
+          THREE.MathUtils.clamp(pose.floorY + 2.25, 1.0, HALL_BOUNDS.maxY),
+          THREE.MathUtils.clamp(pose.sz - 2.35, HALL_BOUNDS.minZ, HALL_BOUNDS.maxZ),
         )
         const p2 = new THREE.Vector3(
-          THREE.MathUtils.clamp(pose.sx + sideSign * 0.45, -4.55, 4.55),
-          THREE.MathUtils.clamp(pose.floorY + 1.56, pose.floorY + 1.42, 5.65),
-          THREE.MathUtils.clamp(pose.sz - 0.58, -6.5, 8.9),
+          THREE.MathUtils.clamp(pose.sx + sideSign * 0.45, HALL_BOUNDS.minX, HALL_BOUNDS.maxX),
+          THREE.MathUtils.clamp(pose.floorY + 1.56, pose.floorY + 1.42, HALL_BOUNDS.maxY),
+          THREE.MathUtils.clamp(pose.sz - 0.58, HALL_BOUNDS.minZ, HALL_BOUNDS.maxZ),
         )
         const posCurve = new THREE.CatmullRomCurve3([p0, p1, p2, pose.camEnd], false, 'centripetal', 0.5)
 
-        // Mid quaternion calmly revealing tufted backrest + dual cup holders from P1
         tempObj.position.copy(p1)
         tempObj.lookAt(pose.sx, pose.floorY + 0.72, pose.sz)
         const qMid = tempObj.quaternion.clone()
@@ -325,7 +445,6 @@ export function CameraRig() {
             posCurve.getPoint(u, pointScratch)
             perspCam.position.copy(pointScratch)
 
-            // Continuous overlapping quaternion slerp (zero pause or last-frame whip)
             const t1 = smoothstep(0.0, 0.52, u)
             const t2 = smoothstep(0.28, 1.0, u)
             qTemp.slerpQuaternions(qStart, qMid, t1)
@@ -342,7 +461,6 @@ export function CameraRig() {
 
         timelineRef.current = tl
       } else {
-        // Smooth seat-to-seat arc glide at eye level
         const p0 = perspCam.position.clone()
         const mid = p0.clone().lerp(pose.camEnd, 0.5)
         mid.y = Math.max(p0.y, pose.camEnd.y) + 0.18
@@ -405,9 +523,9 @@ export function CameraRig() {
         const sideSign = sx >= 0 ? -1 : 1
         curvePoints.push(
           new THREE.Vector3(
-            THREE.MathUtils.clamp(sx + sideSign * 0.45, -4.55, 4.55),
-            THREE.MathUtils.clamp(floorY + 2.25, 1.0, 5.65),
-            THREE.MathUtils.clamp(sz - 0.95, -6.5, 8.8),
+            THREE.MathUtils.clamp(sx + sideSign * 0.45, HALL_BOUNDS.minX, HALL_BOUNDS.maxX),
+            THREE.MathUtils.clamp(floorY + 2.25, 1.0, HALL_BOUNDS.maxY),
+            THREE.MathUtils.clamp(sz - 0.95, HALL_BOUNDS.minZ, HALL_BOUNDS.maxZ),
           ),
         )
       }
@@ -457,15 +575,20 @@ export function CameraRig() {
     }
   }, [viewMode, activeSeatId, getThree, setTransitioningCamera])
 
-  // Soft target bounds only (never hard-clamping camera.position during OrbitControls damping)
-  useFrame(() => {
+  // Secondary per-frame ray-AABB guard after OrbitControls updates (zero single-frame wall flash)
+  useFrame((state) => {
     const controls = controlsRef.current
     if (!controls) return
-    if (viewMode === 'overview' && !useCinemaStore.getState().isTransitioningCamera && !introActiveRef.current) {
-      const t = controls.target
-      t.x = THREE.MathUtils.clamp(t.x, -2.2, 2.2)
-      t.y = THREE.MathUtils.clamp(t.y, 0.5, 2.0)
-      t.z = THREE.MathUtils.clamp(t.z, -3.5, 5.0)
+    const storeState = useCinemaStore.getState()
+    if (
+      storeState.viewMode === 'overview' &&
+      !storeState.isTransitioningCamera &&
+      !introActiveRef.current
+    ) {
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.2, 2.2)
+      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.5, 2.0)
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -3.5, 5.0)
+      clampCameraToHall(state.camera.position, controls.target, OVERVIEW_MAX_DISTANCE)
     }
   })
 
@@ -477,11 +600,12 @@ export function CameraRig() {
       dampingFactor={0.085}
       enablePan={false}
       enableZoom
-      minDistance={2.8}
-      maxDistance={9.6}
-      minPolarAngle={0.32}
-      maxPolarAngle={Math.PI * 0.47}
-      rotateSpeed={0.62}
+      zoomSpeed={OVERVIEW_ZOOM_SPEED}
+      minDistance={OVERVIEW_MIN_DISTANCE}
+      maxDistance={OVERVIEW_MAX_DISTANCE}
+      minPolarAngle={OVERVIEW_MIN_POLAR}
+      maxPolarAngle={OVERVIEW_MAX_POLAR}
+      rotateSpeed={OVERVIEW_ROTATE_SPEED}
       target={[...POSE_A.target]}
       onStart={handleOrbitStart}
       onEnd={handleOrbitEnd}
