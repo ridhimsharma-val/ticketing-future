@@ -1,9 +1,11 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Lightbulb } from 'lucide-react'
 import { BookingSheet } from './components/hud/BookingSheet'
 import { BottomControlBar } from './components/hud/BottomControlBar'
 import { SeatPopover } from './components/hud/SeatPopover'
 import { TopOverlay } from './components/hud/TopOverlay'
 import { CinemaCanvas } from './components/scene/CinemaCanvas'
+import { useCinemaStore } from './store/useCinemaStore'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -57,6 +59,26 @@ class WebGLErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
   }
 }
 
+function TempLightsToggle() {
+  const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
+  const toggleLights = useCinemaStore((state) => state.toggleLights)
+
+  return (
+    <button
+      type="button"
+      onClick={toggleLights}
+      className="fixed right-6 bottom-6 z-20 flex items-center gap-2 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-4 py-2 text-xs font-medium text-[var(--ink-primary)] backdrop-blur-xl transition-colors hover:border-[var(--accent-amber)]/60"
+    >
+      <Lightbulb
+        className={`h-3.5 w-3.5 ${
+          lightsDimmed ? 'text-[var(--ink-muted)]' : 'text-[var(--accent-amber)]'
+        }`}
+      />
+      <span>Lights: {lightsDimmed ? 'Dimmed' : 'On'}</span>
+    </button>
+  )
+}
+
 export function App() {
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#070709] select-none">
@@ -67,6 +89,7 @@ export function App() {
       <SeatPopover />
       <BottomControlBar />
       <BookingSheet />
+      <TempLightsToggle />
     </main>
   )
 }

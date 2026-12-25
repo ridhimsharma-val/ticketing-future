@@ -1,12 +1,738 @@
-import { ROOM } from '../../data/cinema'
+import { useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
+import {
+  BACK_WALL_MARGIN,
+  CROSS_AISLE,
+  ROOM,
+  ROW_CONFIGS,
+} from '../../data/cinema'
+import { useCinemaStore } from '../../store/useCinemaStore'
+import {
+  createAisleStoneTextures,
+  createCarpetRiserTextures,
+  createDownlightHaloTexture,
+  createFlutedWallTextures,
+} from '../../three/textures'
+
+const FLOOR_UNDERSIDE_Y = -0.3
+const CEILING_BAFFLE_Z = [-5.4, -2.6, 0.2, 3.0, 5.8, 8.6] as const
+const DOWNLIGHT_BAY_Z = [-4.0, -1.2, 1.6, 4.4, 7.2] as const
+const DOWNLIGHT_X = [-2.35, 2.35] as const
+
+interface AisleTread {
+  key: string
+  zStart: number
+  zEnd: number
+  topY: number
+  hasLed: boolean
+}
+
+function buildAisleTreads(): AisleTread[] {
+  const treads: AisleTread[] = []
+
+  // Row A aisle level (matches front apron y = 0.00)
+  treads.push({
+    key: 'aisle-A',
+    zStart: ROW_CONFIGS[0].platformZStart,
+    zEnd: ROW_CONFIGS[0].platformZEnd,
+    topY: ROW_CONFIGS[0].floorY,
+    hasLed: false,
+  })
+
+  // Rows B & C: two half-height stone stair treads each
+  for (let i = 1; i <= 2; i++) {
+    const prev = ROW_CONFIGS[i - 1]
+    const curr = ROW_CONFIGS[i]
+    const midZ = (curr.platformZStart + curr.platformZEnd) * 0.5
+    const midY = (prev.floorY + curr.floorY) * 0.5
+    treads.push(
+      {
+        key: `aisle-${curr.row}-1`,
+        zStart: curr.platformZStart,
+        zEnd: midZ,
+        topY: midY,
+        hasLed: true,
+      },
+      {
+        key: `aisle-${curr.row}-2`,
+        zStart: midZ,
+        zEnd: curr.platformZEnd,
+        topY: curr.floorY,
+        hasLed: true,
+      },
+    )
+  }
+
+  // Cross-aisle front transition (0.48 -> 0.72) using first 0.72m of cross-aisle in the side aisles
+  const crossStep1End = CROSS_AISLE.zStart + 0.36
+  const crossStep2End = CROSS_AISLE.zStart + 0.72
+  treads.push(
+    {
+      key: 'aisle-cross-1',
+      zStart: CROSS_AISLE.zStart,
+      zEnd: crossStep1End,
+      topY: 0.6,
+      hasLed: true,
+    },
+    {
+      key: 'aisle-cross-2',
+      zStart: crossStep1End,
+      zEnd: crossStep2End,
+      topY: CROSS_AISLE.floorY,
+      hasLed: true,
+    },
+    {
+      key: 'aisle-cross-landing',
+      zStart: crossStep2End,
+      zEnd: CROSS_AISLE.zEnd,
+      topY: CROSS_AISLE.floorY,
+      hasLed: false,
+    },
+  )
+
+  // Rows D..I: two half-height stone stair treads each
+  for (let i = 3; i < ROW_CONFIGS.length; i++) {
+    const prevFloorY = i === 3 ? CROSS_AISLE.floorY : ROW_CONFIGS[i - 1].floorY
+    const curr = ROW_CONFIGS[i]
+    const midZ = (curr.platformZStart + curr.platformZEnd) * 0.5
+    const midY = (prevFloorY + curr.floorY) * 0.5
+    treads.push(
+      {
+        key: `aisle-${curr.row}-1`,
+        zStart: curr.platformZStart,
+        zEnd: midZ,
+        topY: midY,
+        hasLed: true,
+      },
+      {
+        key: `aisle-${curr.row}-2`,
+        zStart: midZ,
+        zEnd: curr.platformZEnd,
+        topY: curr.floorY,
+        hasLed: true,
+      },
+    )
+  }
+
+  return treads
+}
+
+const AISLE_TREADS = buildAisleTreads()
+
+function solidBoxCenterY(topY: number, bottomY = FLOOR_UNDERSIDE_Y): [number, number] {
+  const height = topY - bottomY
+  return [bottomY + height * 0.5, height]
+}
 
 export function AuditoriumShell() {
+  const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
+
+  const sideFlutedTex = useMemo(() => createFlutedWallTextures(12, 1), [])
+  const backFlutedTex = useMemo(() => createFlutedWallTextures(7, 1), [])
+  const carpetTex = useMemo(() => createCarpetRiserTextures(6, 2), [])
+  const stoneTex = useMemo(() => createAisleStoneTextures(1.5, 1), [])
+  const haloTex = useMemo(() => createDownlightHaloTexture(), [])
+
+  const ledMaterialRef = useRef<THREE.MeshStandardMaterial>(null)
+  const downlightLensRef = useRef<THREE.MeshStandardMaterial>(null)
+  const downlightHaloRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  const ceilingFillLightRefs = useRef<(THREE.PointLight | null)[]>([])
+  const currentFactor = useRef(lightsDimmed ? 0 : 1)
+
+  useFrame((_, delta) => {
+    const target = lightsDimmed ? 0 : 1
+    currentFactor.current = THREE.MathUtils.lerp(
+      currentFactor.current,
+      target,
+      Math.min(1, delta * 3.0),
+    )
+    const f = currentFactor.current
+
+    // Aisle LEDs stay subtly lit (~0.28) when dimmed for cinema safety
+    if (ledMaterialRef.current) {
+      ledMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.55, 1.5, f)
+    }
+    if (downlightLensRef.current) {
+      downlightLensRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.03, 2.2, f)
+    }
+    for (const mat of downlightHaloRefs.current) {
+      if (mat) {
+        mat.opacity = THREE.MathUtils.lerp(0.02, 0.52, f)
+      }
+    }
+    for (const light of ceilingFillLightRefs.current) {
+      if (light) {
+        light.intensity = THREE.MathUtils.lerp(0.02, 1.35, f)
+      }
+    }
+  })
+
+  const wallHeight = ROOM.ceilingY - FLOOR_UNDERSIDE_Y + 0.05
+  const wallCenterY = FLOOR_UNDERSIDE_Y + wallHeight * 0.5
+  const wallLength = ROOM.backWallZ - (ROOM.screenZ - ROOM.screenRecessDepth) + 0.1
+  const wallCenterZ = (ROOM.backWallZ + (ROOM.screenZ - ROOM.screenRecessDepth)) * 0.5
+
+  const frontApronStartZ = ROOM.screenZ - ROOM.screenRecessDepth - 0.04
+  const frontApronEndZ = ROW_CONFIGS[0].platformZStart
+  const frontApronLen = frontApronEndZ - frontApronStartZ
+  const [frontApronY, frontApronH] = solidBoxCenterY(0.0)
+
+  const deckWidth = ROOM.seatBlockHalfWidth * 2
+  const aisleCenterX = ROOM.seatBlockHalfWidth + ROOM.aisleWidth * 0.5
+
+  // Proscenium opening coordinates
+  const screenLeft = -ROOM.screenWidth * 0.5
+  const screenRight = ROOM.screenWidth * 0.5
+  const screenBottom = ROOM.screenCenterY - ROOM.screenHeight * 0.5 // 1.20m
+  const screenTop = ROOM.screenCenterY + ROOM.screenHeight * 0.5 // 4.50m
+  const prosceniumDepth = ROOM.screenRecessDepth
+  const prosceniumZ = ROOM.screenZ - prosceniumDepth * 0.5
+
+  // Handrail slope along stepped aisle
+  const railZStart = -3.4
+  const railZEnd = 8.4
+  const railYStart = 0.92
+  const railYEnd = 3.24
+  const railDz = railZEnd - railZStart
+  const railDy = railYEnd - railYStart
+  const railLength = Math.hypot(railDz, railDy)
+  const railPitch = Math.atan2(railDy, railDz)
+  const railMidZ = (railZStart + railZEnd) * 0.5
+  const railMidY = (railYStart + railYEnd) * 0.5
+  const railBracketZ = [-3.0, -0.5, 2.0, 4.5, 7.0, 8.2] as const
+
+  // Shared emissive materials
+  const ledMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#FFB969',
+        emissive: '#FF9E3D',
+        emissiveIntensity: 1.5,
+        roughness: 0.3,
+        toneMapped: false,
+      }),
+    [],
+  )
+
+  const downlightLensMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#FFE0AD',
+        emissive: '#FFE0AD',
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
+        toneMapped: false,
+      }),
+    [],
+  )
+
+  useEffect(() => {
+    ledMaterialRef.current = ledMaterial
+    downlightLensRef.current = downlightLensMaterial
+    return () => {
+      ledMaterial.dispose()
+      downlightLensMaterial.dispose()
+    }
+  }, [ledMaterial, downlightLensMaterial])
+
   return (
-    <group name="auditorium-shell-placeholder">
-      <mesh position={[0, -0.05, 1.0]} receiveShadow>
-        <boxGeometry args={[ROOM.width, 0.1, ROOM.backWallZ - ROOM.screenZ]} />
-        <meshStandardMaterial color="#121014" roughness={0.92} />
+    <group name="auditorium-shell">
+      {/* 1. Front Apron Floor (sealed to recess back) */}
+      <mesh
+        position={[0, frontApronY, (frontApronStartZ + frontApronEndZ) * 0.5]}
+        receiveShadow
+      >
+        <boxGeometry args={[ROOM.width, frontApronH, frontApronLen]} />
+        <meshStandardMaterial
+          map={carpetTex.map}
+          bumpMap={carpetTex.bumpMap}
+          bumpScale={0.012}
+          roughnessMap={carpetTex.roughnessMap}
+          roughness={1}
+          metalness={0.02}
+        />
       </mesh>
+
+      {/* 2. Stadium Seating Decks (Rows A - I, span [-3.78, +3.78]) */}
+      {ROW_CONFIGS.map((row) => {
+        const depth = row.platformZEnd - row.platformZStart
+        const centerZ = (row.platformZStart + row.platformZEnd) * 0.5
+        const [centerY, height] = solidBoxCenterY(row.floorY)
+        return (
+          <mesh
+            key={`deck-${row.row}`}
+            position={[0, centerY, centerZ]}
+            receiveShadow
+            castShadow
+          >
+            <boxGeometry args={[deckWidth, height, depth]} />
+            <meshStandardMaterial
+              map={carpetTex.map}
+              bumpMap={carpetTex.bumpMap}
+              bumpScale={0.015}
+              roughnessMap={carpetTex.roughnessMap}
+              roughness={1}
+              metalness={0.02}
+            />
+          </mesh>
+        )
+      })}
+
+      {/* 3. Cross-Walkway (z in [-0.24, +1.06], floorY = 0.72) */}
+      {(() => {
+        const crossCenterLen = CROSS_AISLE.zEnd - CROSS_AISLE.zStart
+        const crossCenterZ = (CROSS_AISLE.zStart + CROSS_AISLE.zEnd) * 0.5
+        const [crossY, crossH] = solidBoxCenterY(CROSS_AISLE.floorY)
+
+        // Side aisle landing portion behind the two half-steps
+        const sideLandingStart = CROSS_AISLE.zStart + 0.72
+        const sideLandingLen = CROSS_AISLE.zEnd - sideLandingStart
+        const sideLandingZ = (sideLandingStart + CROSS_AISLE.zEnd) * 0.5
+
+        return (
+          <group name="cross-aisle">
+            {/* Seating-width cross-aisle deck */}
+            <mesh position={[0, crossY, crossCenterZ]} receiveShadow castShadow>
+              <boxGeometry args={[deckWidth, crossH, crossCenterLen]} />
+              <meshStandardMaterial
+                map={carpetTex.map}
+                bumpMap={carpetTex.bumpMap}
+                bumpScale={0.014}
+                roughnessMap={carpetTex.roughnessMap}
+                roughness={1}
+                metalness={0.02}
+              />
+            </mesh>
+
+            {/* Left & Right cross-aisle landings aligned with stone steps */}
+            {[-aisleCenterX, aisleCenterX].map((xPos, idx) => (
+              <mesh
+                key={`cross-side-${idx}`}
+                position={[xPos, crossY, sideLandingZ]}
+                receiveShadow
+              >
+                <boxGeometry args={[ROOM.aisleWidth, crossH, sideLandingLen]} />
+                <meshStandardMaterial
+                  map={stoneTex.map}
+                  bumpMap={stoneTex.bumpMap}
+                  bumpScale={0.008}
+                  roughnessMap={stoneTex.roughnessMap}
+                  roughness={1}
+                  metalness={0.05}
+                />
+              </mesh>
+            ))}
+
+            {/* Flush brushed champagne metal front edge trim & recessed warm LED strip */}
+            <mesh
+              position={[0, CROSS_AISLE.floorY - 0.008, CROSS_AISLE.zStart + 0.015]}
+              receiveShadow
+            >
+              <boxGeometry args={[deckWidth, 0.018, 0.036]} />
+              <meshStandardMaterial color="#C9A26A" metalness={0.78} roughness={0.34} />
+            </mesh>
+            <mesh
+              position={[0, CROSS_AISLE.floorY - 0.022, CROSS_AISLE.zStart - 0.002]}
+              material={ledMaterial}
+            >
+              <boxGeometry args={[deckWidth - 0.08, 0.008, 0.012]} />
+            </mesh>
+          </group>
+        )
+      })()}
+
+      {/* 4. Front Modesty Rail along rear edge of Row C (z = -0.24, split away from side aisles) */}
+      <group name="modesty-rail" position={[0, CROSS_AISLE.floorY, CROSS_AISLE.zStart + 0.045]}>
+        {/* Matte black posts */}
+        {[-3.66, -1.83, 0, 1.83, 3.66].map((postX) => (
+          <mesh key={`rail-post-${postX}`} position={[postX, 0.205, 0]} castShadow>
+            <boxGeometry args={[0.032, 0.41, 0.032]} />
+            <meshStandardMaterial color="#141317" metalness={0.6} roughness={0.45} />
+          </mesh>
+        ))}
+        {/* Slim brushed antique brass top rail (height 0.42m above 0.72m cross-aisle) */}
+        <mesh position={[0, 0.415, 0]} castShadow>
+          <boxGeometry args={[7.42, 0.024, 0.048]} />
+          <meshStandardMaterial color="#B8925A" metalness={0.82} roughness={0.32} />
+        </mesh>
+        {/* Faint dark tinted glass infill */}
+        <mesh position={[0, 0.21, 0]}>
+          <boxGeometry args={[7.32, 0.36, 0.012]} />
+          <meshPhysicalMaterial
+            color="#151820"
+            transparent
+            opacity={0.22}
+            roughness={0.14}
+            metalness={0.08}
+          />
+        </mesh>
+      </group>
+
+      {/* 5. Back-Wall Landing Platform behind Row I */}
+      {(() => {
+        const landingLen = BACK_WALL_MARGIN.zEnd - BACK_WALL_MARGIN.zStart
+        const landingZ = (BACK_WALL_MARGIN.zStart + BACK_WALL_MARGIN.zEnd) * 0.5
+        const [landingY, landingH] = solidBoxCenterY(BACK_WALL_MARGIN.floorY)
+        return (
+          <mesh position={[0, landingY, landingZ]} receiveShadow>
+            <boxGeometry args={[ROOM.width, landingH, landingLen]} />
+            <meshStandardMaterial
+              map={carpetTex.map}
+              bumpMap={carpetTex.bumpMap}
+              bumpScale={0.012}
+              roughnessMap={carpetTex.roughnessMap}
+              roughness={1}
+              metalness={0.02}
+            />
+          </mesh>
+        )
+      })()}
+
+      {/* 6. Left & Right Stepped Side Aisles with Half-Height Stone Treads & LED Nosings */}
+      {[-1, 1].map((side) => {
+        const xPos = side * aisleCenterX
+        const curbX = side * ROOM.seatBlockHalfWidth
+        return (
+          <group key={`side-aisle-${side}`} name={side < 0 ? 'left-aisle' : 'right-aisle'}>
+            {AISLE_TREADS.map((tread) => {
+              const depth = tread.zEnd - tread.zStart
+              const centerZ = (tread.zStart + tread.zEnd) * 0.5
+              const [centerY, height] = solidBoxCenterY(tread.topY)
+              return (
+                <group key={`${side}-${tread.key}`}>
+                  <mesh position={[xPos, centerY, centerZ]} receiveShadow castShadow>
+                    <boxGeometry args={[ROOM.aisleWidth, height, depth]} />
+                    <meshStandardMaterial
+                      map={stoneTex.map}
+                      bumpMap={stoneTex.bumpMap}
+                      bumpScale={0.008}
+                      roughnessMap={stoneTex.roughnessMap}
+                      roughness={1}
+                      metalness={0.05}
+                    />
+                  </mesh>
+
+                  {tread.hasLed && (
+                    <>
+                      {/* Subtle dark bronze stair nosing lip */}
+                      <mesh position={[xPos, tread.topY - 0.005, tread.zStart + 0.014]}>
+                        <boxGeometry args={[ROOM.aisleWidth - 0.02, 0.012, 0.03]} />
+                        <meshStandardMaterial color="#2C2724" metalness={0.65} roughness={0.4} />
+                      </mesh>
+                      {/* Recessed warm LED safety strip */}
+                      <mesh
+                        position={[xPos, tread.topY - 0.016, tread.zStart - 0.003]}
+                        material={ledMaterial}
+                      >
+                        <boxGeometry args={[ROOM.aisleWidth - 0.1, 0.007, 0.01]} />
+                      </mesh>
+                    </>
+                  )}
+                </group>
+              )
+            })}
+
+            {/* Architectural Cheek Kickplates between seat decks and side aisles */}
+            {ROW_CONFIGS.map((row) => {
+              const depth = row.platformZEnd - row.platformZStart
+              const centerZ = (row.platformZStart + row.platformZEnd) * 0.5
+              return (
+                <mesh
+                  key={`cheek-${side}-${row.row}`}
+                  position={[curbX, row.floorY + 0.03, centerZ]}
+                  castShadow
+                  receiveShadow
+                >
+                  <boxGeometry args={[0.045, 0.08, depth + 0.02]} />
+                  <meshStandardMaterial color="#18161A" metalness={0.55} roughness={0.48} />
+                </mesh>
+              )
+            })}
+
+            {/* Wall-mounted Brushed Bronze Handrail along the stepped aisle rake */}
+            <group name={`handrail-${side}`}>
+              <mesh
+                position={[side * (ROOM.halfWidth - 0.08), railMidY, railMidZ]}
+                rotation={[-railPitch + Math.PI * 0.5, 0, 0]}
+                castShadow
+              >
+                <cylinderGeometry args={[0.018, 0.018, railLength, 16]} />
+                <meshStandardMaterial color="#B58E58" metalness={0.85} roughness={0.3} />
+              </mesh>
+              {railBracketZ.map((bz) => {
+                const t = (bz - railZStart) / railDz
+                const by = railYStart + t * railDy
+                return (
+                  <mesh
+                    key={`rail-br-${side}-${bz}`}
+                    position={[side * (ROOM.halfWidth - 0.04), by, bz]}
+                    rotation={[0, 0, Math.PI * 0.5]}
+                  >
+                    <cylinderGeometry args={[0.01, 0.01, 0.09, 10]} />
+                    <meshStandardMaterial color="#1E1C20" metalness={0.7} roughness={0.4} />
+                  </mesh>
+                )
+              })}
+            </group>
+          </group>
+        )
+      })}
+
+      {/* 7. Fluted Acoustic Side Walls (x = +-5.00) & Crown Soffit Reveals */}
+      {[-1, 1].map((side) => (
+        <group key={`side-wall-${side}`}>
+          <mesh
+            position={[side * (ROOM.halfWidth + 0.12), wallCenterY, wallCenterZ]}
+            receiveShadow
+          >
+            <boxGeometry args={[0.24, wallHeight, wallLength]} />
+            <meshStandardMaterial
+              map={sideFlutedTex.map}
+              bumpMap={sideFlutedTex.bumpMap}
+              bumpScale={0.04}
+              roughnessMap={sideFlutedTex.roughnessMap}
+              roughness={1}
+              metalness={0.06}
+            />
+          </mesh>
+
+          {/* Upper frieze crown soffit lip creating shadow reveal at y = 5.65m */}
+          <mesh
+            position={[side * (ROOM.halfWidth - 0.06), 5.93, wallCenterZ]}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[0.14, 0.55, wallLength]} />
+            <meshStandardMaterial color="#111014" roughness={0.88} metalness={0.1} />
+          </mesh>
+          <mesh position={[side * (ROOM.halfWidth - 0.03), 5.65, wallCenterZ]}>
+            <boxGeometry args={[0.08, 0.03, wallLength]} />
+            <meshStandardMaterial color="#272226" metalness={0.45} roughness={0.5} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* 8. Fluted Back Wall (z = +9.60) with Acoustic Diffusers & Exit Doors */}
+      <group name="back-wall">
+        <mesh position={[0, wallCenterY, ROOM.backWallZ + 0.12]} receiveShadow>
+          <boxGeometry args={[ROOM.width + 0.48, wallHeight, 0.24]} />
+          <meshStandardMaterial
+            map={backFlutedTex.map}
+            bumpMap={backFlutedTex.bumpMap}
+            bumpScale={0.04}
+            roughnessMap={backFlutedTex.roughnessMap}
+            roughness={1}
+            metalness={0.06}
+          />
+        </mesh>
+
+        {/* Upper back crown soffit matching side walls */}
+        <mesh position={[0, 5.93, ROOM.backWallZ - 0.06]} receiveShadow>
+          <boxGeometry args={[ROOM.width, 0.55, 0.14]} />
+          <meshStandardMaterial color="#111014" roughness={0.88} metalness={0.1} />
+        </mesh>
+
+        {/* Framed dark acoustic fabric diffuser panels */}
+        {[-1.55, 0, 1.55].map((panelX) => (
+          <group
+            key={`back-diffuser-${panelX}`}
+            position={[panelX, 4.15, ROOM.backWallZ - 0.025]}
+          >
+            <mesh>
+              <boxGeometry args={[1.18, 2.35, 0.05]} />
+              <meshStandardMaterial color="#1D1A20" metalness={0.35} roughness={0.55} />
+            </mesh>
+            <mesh position={[0, 0, -0.01]}>
+              <boxGeometry args={[1.08, 2.25, 0.045]} />
+              <meshStandardMaterial color="#121015" roughness={0.94} metalness={0.02} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Two slim recessed matte-black double entrance/exit doors */}
+        {[-3.45, 3.45].map((doorX) => (
+          <group
+            key={`exit-door-${doorX}`}
+            position={[doorX, BACK_WALL_MARGIN.floorY + 1.075, ROOM.backWallZ - 0.02]}
+          >
+            {/* Outer door frame */}
+            <mesh>
+              <boxGeometry args={[1.38, 2.15, 0.06]} />
+              <meshStandardMaterial color="#1A181D" metalness={0.5} roughness={0.45} />
+            </mesh>
+            {/* Left & Right door leaves */}
+            {[-0.315, 0.315].map((leafX, idx) => (
+              <group key={`leaf-${idx}`} position={[leafX, 0, -0.015]}>
+                <mesh>
+                  <boxGeometry args={[0.6, 2.04, 0.04]} />
+                  <meshStandardMaterial color="#0F0E12" roughness={0.78} metalness={0.18} />
+                </mesh>
+                {/* Minimal brushed bronze pull handle */}
+                <mesh position={[idx === 0 ? 0.22 : -0.22, -0.04, -0.032]}>
+                  <boxGeometry args={[0.022, 0.32, 0.025]} />
+                  <meshStandardMaterial color="#9E7E52" metalness={0.8} roughness={0.35} />
+                </mesh>
+              </group>
+            ))}
+            {/* Subtle architectural exit trim bar above doors */}
+            <mesh position={[0, 1.18, -0.02]}>
+              <boxGeometry args={[0.28, 0.055, 0.02]} />
+              <meshStandardMaterial
+                color="#4E8A67"
+                emissive="#4E8A67"
+                emissiveIntensity={0.35}
+                roughness={0.4}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* 9. Recessed Projection Screen Proscenium Wall (z = -7.60) */}
+      <group name="proscenium-wall">
+        {/* Left pillar */}
+        <mesh
+          position={[(-ROOM.halfWidth + screenLeft) * 0.5, wallCenterY, prosceniumZ]}
+          receiveShadow
+          castShadow
+        >
+          <boxGeometry
+            args={[ROOM.halfWidth + screenLeft, wallHeight, prosceniumDepth]}
+          />
+          <meshStandardMaterial color="#0D0C0F" roughness={0.94} metalness={0.04} />
+        </mesh>
+
+        {/* Right pillar */}
+        <mesh
+          position={[(ROOM.halfWidth + screenRight) * 0.5, wallCenterY, prosceniumZ]}
+          receiveShadow
+          castShadow
+        >
+          <boxGeometry
+            args={[ROOM.halfWidth - screenRight, wallHeight, prosceniumDepth]}
+          />
+          <meshStandardMaterial color="#0D0C0F" roughness={0.94} metalness={0.04} />
+        </mesh>
+
+        {/* Bottom apron wall under screen */}
+        <mesh
+          position={[
+            0,
+            (FLOOR_UNDERSIDE_Y + screenBottom) * 0.5,
+            prosceniumZ,
+          ]}
+          receiveShadow
+          castShadow
+        >
+          <boxGeometry
+            args={[ROOM.screenWidth, screenBottom - FLOOR_UNDERSIDE_Y, prosceniumDepth]}
+          />
+          <meshStandardMaterial color="#0D0C0F" roughness={0.94} metalness={0.04} />
+        </mesh>
+
+        {/* Top header wall above screen */}
+        <mesh
+          position={[0, (screenTop + ROOM.ceilingY + 0.05) * 0.5, prosceniumZ]}
+          receiveShadow
+          castShadow
+        >
+          <boxGeometry
+            args={[ROOM.screenWidth, ROOM.ceilingY + 0.05 - screenTop, prosceniumDepth]}
+          />
+          <meshStandardMaterial color="#0D0C0F" roughness={0.94} metalness={0.04} />
+        </mesh>
+
+        {/* Stepped velvet inner bevels around the opening */}
+        <mesh position={[0, screenBottom + 0.05, ROOM.screenZ - 0.14]} receiveShadow>
+          <boxGeometry args={[ROOM.screenWidth + 0.24, 0.1, 0.28]} />
+          <meshStandardMaterial color="#09080A" roughness={0.96} metalness={0.02} />
+        </mesh>
+        <mesh position={[0, screenTop - 0.05, ROOM.screenZ - 0.14]} receiveShadow>
+          <boxGeometry args={[ROOM.screenWidth + 0.24, 0.1, 0.28]} />
+          <meshStandardMaterial color="#09080A" roughness={0.96} metalness={0.02} />
+        </mesh>
+        <mesh position={[screenLeft + 0.05, ROOM.screenCenterY, ROOM.screenZ - 0.14]} receiveShadow>
+          <boxGeometry args={[0.1, ROOM.screenHeight, 0.28]} />
+          <meshStandardMaterial color="#09080A" roughness={0.96} metalness={0.02} />
+        </mesh>
+        <mesh position={[screenRight - 0.05, ROOM.screenCenterY, ROOM.screenZ - 0.14]} receiveShadow>
+          <boxGeometry args={[0.1, ROOM.screenHeight, 0.28]} />
+          <meshStandardMaterial color="#09080A" roughness={0.96} metalness={0.02} />
+        </mesh>
+
+        {/* Sealed back wall behind screen recess */}
+        <mesh position={[0, wallCenterY, ROOM.screenZ - prosceniumDepth - 0.06]}>
+          <boxGeometry args={[ROOM.width + 0.48, wallHeight, 0.12]} />
+          <meshStandardMaterial color="#070709" roughness={0.96} />
+        </mesh>
+      </group>
+
+      {/* 10. Ceiling Slab, 6 Transverse Acoustic Baffles & 10 Recessed Downlights */}
+      <group name="ceiling-and-baffles">
+        {/* Main dark matte ceiling slab */}
+        <mesh position={[0, ROOM.ceilingY + 0.08, wallCenterZ]} receiveShadow>
+          <boxGeometry args={[ROOM.width + 0.48, 0.16, wallLength]} />
+          <meshStandardMaterial color="#100F13" roughness={0.92} metalness={0.04} />
+        </mesh>
+
+        {/* 6 Transverse acoustic timber/felt ceiling ribs */}
+        {CEILING_BAFFLE_Z.map((bz) => (
+          <mesh key={`baffle-${bz}`} position={[0, ROOM.ceilingY - 0.14, bz]} castShadow receiveShadow>
+            <boxGeometry args={[ROOM.width, 0.28, 0.22]} />
+            <meshStandardMaterial color="#18151A" roughness={0.86} metalness={0.08} />
+          </mesh>
+        ))}
+
+        {/* 10 Recessed circular ceiling downlights (2 columns x 5 bays) */}
+        {DOWNLIGHT_BAY_Z.map((dz, rowIdx) => (
+          <group key={`downlight-row-${dz}`}>
+            {DOWNLIGHT_X.map((dx, colIdx) => {
+              const haloIndex = rowIdx * 2 + colIdx
+              return (
+                <group key={`downlight-${dx}-${dz}`} position={[dx, ROOM.ceilingY, dz]}>
+                  {/* Dark recessed trim ring */}
+                  <mesh position={[0, -0.008, 0]}>
+                    <cylinderGeometry args={[0.11, 0.11, 0.016, 24]} />
+                    <meshStandardMaterial color="#141317" metalness={0.6} roughness={0.45} />
+                  </mesh>
+                  {/* Warm emissive lens core */}
+                  <mesh position={[0, -0.013, 0]} material={downlightLensMaterial}>
+                    <cylinderGeometry args={[0.072, 0.072, 0.008, 24]} />
+                  </mesh>
+                  {/* Soft radial ceiling glow disc */}
+                  <mesh position={[0, -0.02, 0]} rotation={[Math.PI * 0.5, 0, 0]}>
+                    <planeGeometry args={[0.68, 0.68]} />
+                    <meshBasicMaterial
+                      ref={(el) => {
+                        downlightHaloRefs.current[haloIndex] = el
+                      }}
+                      map={haloTex}
+                      transparent
+                      opacity={0.52}
+                      blending={THREE.AdditiveBlending}
+                      depthWrite={false}
+                      toneMapped={false}
+                    />
+                  </mesh>
+                </group>
+              )
+            })}
+
+            {/* Pooled centered non-shadow PointLight fill per bay for clean 60fps shader budget */}
+            <pointLight
+              ref={(el) => {
+                ceilingFillLightRefs.current[rowIdx] = el
+              }}
+              position={[0, ROOM.ceilingY - 0.35, dz]}
+              color="#FFE2B3"
+              intensity={1.35}
+              distance={8.5}
+              decay={2}
+            />
+          </group>
+        ))}
+      </group>
     </group>
   )
 }
