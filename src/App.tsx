@@ -5,6 +5,7 @@ import { BottomControlBar } from './components/hud/BottomControlBar'
 import { SeatPopover } from './components/hud/SeatPopover'
 import { TopOverlay } from './components/hud/TopOverlay'
 import { CinemaCanvas } from './components/scene/CinemaCanvas'
+import type { HighlightedTier } from './data/cinema'
 import { useCinemaStore } from './store/useCinemaStore'
 
 interface ErrorBoundaryProps {
@@ -59,6 +60,61 @@ class WebGLErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
   }
 }
 
+const TIER_OPTIONS: { value: HighlightedTier; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'front', label: 'Front ₹350' },
+  { value: 'executive', label: 'Exec ₹550' },
+]
+
+function TempSeatTestBar() {
+  const highlightedTier = useCinemaStore((state) => state.highlightedTier)
+  const setHighlightedTier = useCinemaStore((state) => state.setHighlightedTier)
+  const selectedSeatIds = useCinemaStore((state) => state.selectedSeatIds)
+  const clearSelection = useCinemaStore((state) => state.clearSelection)
+
+  return (
+    <div className="fixed bottom-6 left-6 z-20 flex items-center gap-2 rounded-full border border-white/10 bg-[#100E12]/75 px-3 py-1.5 text-xs backdrop-blur-md">
+      <div className="flex items-center gap-1">
+        {TIER_OPTIONS.map((option) => {
+          const active = highlightedTier === option.value
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setHighlightedTier(option.value)}
+              className={`rounded-full px-2.5 py-1 transition-colors ${
+                active
+                  ? 'bg-[#F5A623]/20 text-[#FFB84D]'
+                  : 'text-[#A9A29E] hover:text-[#F7F5F2]'
+              }`}
+            >
+              {option.label}
+            </button>
+          )
+        })}
+      </div>
+
+      <span className="h-3.5 w-px bg-white/12" />
+
+      <span className="font-mono text-[11px] text-[#F7F5F2]">
+        {selectedSeatIds.length > 0
+          ? `Selected: ${selectedSeatIds.join(', ')}`
+          : 'Click a seat'}
+      </span>
+
+      {selectedSeatIds.length > 0 && (
+        <button
+          type="button"
+          onClick={clearSelection}
+          className="rounded-full border border-white/12 px-2 py-0.5 text-[11px] text-[#A9A29E] transition-colors hover:border-white/25 hover:text-[#F7F5F2]"
+        >
+          Clear
+        </button>
+      )}
+    </div>
+  )
+}
+
 function TempLightsToggle() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
   const toggleLights = useCinemaStore((state) => state.toggleLights)
@@ -89,6 +145,7 @@ export function App() {
       <SeatPopover />
       <BottomControlBar />
       <BookingSheet />
+      <TempSeatTestBar />
       <TempLightsToggle />
     </main>
   )

@@ -6,8 +6,18 @@ export interface PBRTextureSet {
   roughnessMap: THREE.CanvasTexture
 }
 
+export interface LeatherTextureSet {
+  bumpMap: THREE.CanvasTexture
+  roughnessMap: THREE.CanvasTexture
+}
+
 function deterministicHash(x: number, y: number): number {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123
+  return n - Math.floor(n)
+}
+
+function deterministicHash2(x: number, y: number): number {
+  const n = Math.sin(x * 269.5 + y * 183.3) * 43758.5453123
   return n - Math.floor(n)
 }
 
@@ -48,6 +58,7 @@ let flutedBaseCanvases: {
 const flutedSetCache = new Map<string, PBRTextureSet>()
 let carpetCache: PBRTextureSet | null = null
 let aisleStoneCache: PBRTextureSet | null = null
+let leatherCache: LeatherTextureSet | null = null
 let sconceConeCache: THREE.CanvasTexture | null = null
 let downlightHaloCache: THREE.CanvasTexture | null = null
 
@@ -95,7 +106,6 @@ function buildFlutedCanvases() {
       const microNoise = (deterministicHash(x, y) - 0.5) * 4.0
       const subtleFiber = Math.sin(y * 0.22 + x * 0.05) * 1.4
 
-      // Lifted dark-charcoal slats: #1C1A20 (28,26,32) grooves -> #36323B-#46404B (62,57,67 -> 70,64,75) peaks
       const peakR = 62 + verticalGrain * 1.4
       const peakG = 57 + verticalGrain * 1.3
       const peakB = 67 + verticalGrain * 1.5
@@ -108,14 +118,12 @@ function buildFlutedCanvases() {
       albedoImg.data[idx + 2] = b
       albedoImg.data[idx + 3] = 255
 
-      // Bump: crisp half-cylinder profile
       const bumpVal = Math.max(0, Math.min(255, Math.round(profile * 248 + subtleFiber)))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Roughness: slat crowns ~0.64 (163), recessed grooves ~0.88 (224)
       const roughVal = Math.round(lerp(0.88, 0.64, profile) * 255 + microNoise * 0.7)
       const clampedRough = Math.max(145, Math.min(242, roughVal))
       roughImg.data[idx] = clampedRough
@@ -139,7 +147,6 @@ function buildFlutedCanvases() {
 
 /**
  * Mid-dark charcoal fluted acoustic wood/felt slat textures.
- * Each tile has 16 vertical flutes; repeatX keeps flute width uniform (~0.09m).
  */
 export function createFlutedWallTextures(repeatX = 12, repeatY = 1): PBRTextureSet {
   const key = `${repeatX.toFixed(2)}x${repeatY.toFixed(2)}`
@@ -157,9 +164,9 @@ export function createFlutedWallTextures(repeatX = 12, repeatY = 1): PBRTextureS
 }
 
 /**
- * Luxury woven espresso-charcoal carpet tread textures (#322B31 to #3F363D).
+ * Enhanced woven loop-pile dark espresso-charcoal carpet textures for stadium risers.
  */
-export function createCarpetRiserTextures(repeatX = 6, repeatY = 2): PBRTextureSet {
+export function createCarpetRiserTextures(repeatX = 9, repeatY = 3): PBRTextureSet {
   if (carpetCache && carpetCache.map.repeat.x === repeatX && carpetCache.map.repeat.y === repeatY) {
     return carpetCache
   }
@@ -186,26 +193,28 @@ export function createCarpetRiserTextures(repeatX = 6, repeatY = 2): PBRTextureS
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4
-      const weaveX = Math.sin((x / 3) * Math.PI) * 0.5 + 0.5
-      const weaveY = Math.sin((y / 3) * Math.PI) * 0.5 + 0.5
-      const weave = (weaveX * 0.55 + weaveY * 0.45) * 0.5
-      const fiber = deterministicHash(x, y)
+      // Crisper woven loop-pile cross-hatch with slight diagonal offset
+      const loopX = Math.sin(((x + (y % 4)) / 3.5) * Math.PI) * 0.5 + 0.5
+      const loopY = Math.sin(((y + (x % 4)) / 3.5) * Math.PI) * 0.5 + 0.5
+      const weave = loopX * 0.54 + loopY * 0.46
+      const speckle = deterministicHash(x, y)
+      const coarse = deterministicHash(Math.floor(x / 3), Math.floor(y / 3))
+      const heather = coarse > 0.86 ? 0.85 : coarse < 0.14 ? 0.12 : 0.5
 
-      const t = Math.max(0, Math.min(1, weave * 0.52 + fiber * 0.48))
-      // #322B31 (50, 43, 49) to #3F363D (63, 54, 61)
-      albedoImg.data[idx] = Math.round(lerp(50, 63, t))
-      albedoImg.data[idx + 1] = Math.round(lerp(43, 54, t))
-      albedoImg.data[idx + 2] = Math.round(lerp(49, 61, t))
+      const t = Math.max(0, Math.min(1, weave * 0.46 + speckle * 0.34 + heather * 0.2))
+      // Espresso-charcoal speckled weave (#221D22 to #463B43)
+      albedoImg.data[idx] = Math.round(lerp(34, 70, t))
+      albedoImg.data[idx + 1] = Math.round(lerp(29, 59, t))
+      albedoImg.data[idx + 2] = Math.round(lerp(34, 67, t))
       albedoImg.data[idx + 3] = 255
 
-      const bumpVal = Math.round(lerp(90, 200, t))
+      const bumpVal = Math.round(lerp(55, 225, t))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Matte carpet roughness ~0.85 - 0.94
-      const roughVal = Math.round(lerp(0.85, 0.94, 1 - weave * 0.55) * 255)
+      const roughVal = Math.round(lerp(0.84, 0.96, 1 - weave * 0.65) * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
       roughImg.data[idx + 2] = roughVal
@@ -260,7 +269,6 @@ export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTexture
       const coarse = deterministicHash(Math.floor(x / 4), Math.floor(y / 4))
       const speckle = fine > 0.94 ? 0.88 : fine < 0.05 ? 0.14 : coarse * 0.55 + fine * 0.45
 
-      // #3E3B44 (62, 59, 68) to #4C4853 (76, 72, 83)
       albedoImg.data[idx] = Math.round(lerp(62, 76, speckle))
       albedoImg.data[idx + 1] = Math.round(lerp(59, 72, speckle))
       albedoImg.data[idx + 2] = Math.round(lerp(68, 83, speckle))
@@ -272,7 +280,6 @@ export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTexture
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Matte slate roughness centered ~0.72 (0.68 - 0.78)
       const roughVal = Math.round(lerp(0.68, 0.78, 1 - speckle * 0.5) * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
@@ -294,8 +301,113 @@ export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTexture
 }
 
 /**
- * 512x512 wide, lush architectural tungsten V-cone wash (~60 deg spread) pointing upward.
- * Aspect-matched to 2.35m x 3.1m plane so cone geometry stays optically accurate with zero box edges.
+ * Seamlessly tiled 512x512 full-grain pebbled leather bumpMap & roughnessMap.
+ * Uses periodic toroidal Voronoi cells + faint micro-creasing.
+ */
+export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherTextureSet {
+  if (leatherCache) return leatherCache
+
+  const size = 512
+  const cells = 28
+  const creaseCells = 9
+
+  const bumpCanvas = document.createElement('canvas')
+  bumpCanvas.width = size
+  bumpCanvas.height = size
+  const bumpCtx = bumpCanvas.getContext('2d')!
+  const bumpImg = bumpCtx.createImageData(size, size)
+
+  const roughCanvas = document.createElement('canvas')
+  roughCanvas.width = size
+  roughCanvas.height = size
+  const roughCtx = roughCanvas.getContext('2d')!
+  const roughImg = roughCtx.createImageData(size, size)
+
+  // Precompute jittered toroidal cell feature points
+  const ptsX = new Float32Array(cells * cells)
+  const ptsY = new Float32Array(cells * cells)
+  for (let gy = 0; gy < cells; gy++) {
+    for (let gx = 0; gx < cells; gx++) {
+      const i = gy * cells + gx
+      ptsX[i] = gx + 0.14 + deterministicHash(gx * 3.1, gy * 5.7) * 0.72
+      ptsY[i] = gy + 0.14 + deterministicHash2(gx * 4.3, gy * 2.9) * 0.72
+    }
+  }
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size
+    const fy = v * cells
+    const cy = Math.floor(fy)
+
+    for (let px = 0; px < size; px++) {
+      const u = px / size
+      const fx = u * cells
+      const cx = Math.floor(fx)
+
+      let d1 = 9.0
+      let d2 = 9.0
+      for (let oy = -1; oy <= 1; oy++) {
+        const ny = (cy + oy + cells) % cells
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = (cx + ox + cells) % cells
+          const i = ny * cells + nx
+          let dx = ptsX[i] - fx
+          let dy = ptsY[i] - fy
+          // Wrap toroidally across tile boundary
+          if (dx > cells * 0.5) dx -= cells
+          if (dx < -cells * 0.5) dx += cells
+          if (dy > cells * 0.5) dy -= cells
+          if (dy < -cells * 0.5) dy += cells
+          const d = Math.hypot(dx, dy)
+          if (d < d1) {
+            d2 = d1
+            d1 = d
+          } else if (d < d2) {
+            d2 = d
+          }
+        }
+      }
+
+      // Rounded leather pebble dome (edge crease where d2 - d1 -> 0)
+      const edge = Math.min(1, (d2 - d1) * 2.2)
+      const pebble = smoothstep(0.0, 0.75, edge)
+
+      // Faint larger-scale periodic micro-creasing
+      const creaseWave =
+        Math.sin(u * Math.PI * 2 * creaseCells + Math.sin(v * Math.PI * 2 * 3) * 1.4) *
+        Math.cos(v * Math.PI * 2 * 4 + Math.sin(u * Math.PI * 2 * 2) * 1.1)
+      const fineGrain = (deterministicHash(px * 0.9, py * 0.9) - 0.5) * 0.08
+      const h = Math.max(0, Math.min(1, pebble * 0.86 + (0.5 + creaseWave * 0.25) * 0.14 + fineGrain))
+
+      const idx = (py * size + px) * 4
+      const bumpVal = Math.round(lerp(32, 248, h))
+      bumpImg.data[idx] = bumpVal
+      bumpImg.data[idx + 1] = bumpVal
+      bumpImg.data[idx + 2] = bumpVal
+      bumpImg.data[idx + 3] = 255
+
+      // Roughness: 0.38 on raised pebble peaks -> 0.58 in creased valleys
+      const roughVal = Math.round(lerp(0.58, 0.38, h) * 255)
+      roughImg.data[idx] = roughVal
+      roughImg.data[idx + 1] = roughVal
+      roughImg.data[idx + 2] = roughVal
+      roughImg.data[idx + 3] = 255
+    }
+  }
+
+  bumpCtx.putImageData(bumpImg, 0, 0)
+  roughCtx.putImageData(roughImg, 0, 0)
+
+  leatherCache = {
+    bumpMap: configureTexture(bumpCanvas, THREE.NoColorSpace, repeatX, repeatY),
+    roughnessMap: configureTexture(roughCanvas, THREE.NoColorSpace, repeatX, repeatY),
+  }
+  return leatherCache
+}
+
+/**
+ * 512x512 wide, lush architectural tungsten V-cone wash (~68 deg fan) pointing upward.
+ * Aspect-matched to 2.65m x 3.2m plane with zero hard box borders.
  */
 export function createSconceConeTexture(): THREE.CanvasTexture {
   if (sconceConeCache) return sconceConeCache
@@ -307,19 +419,19 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   const img = ctx.createImageData(size, size)
 
-  const planeWidth = 2.35
-  const planeHeight = 3.1
-  const apexY = 0.91 // near bottom edge (leaves room for soft collar halo)
-  const halfAngleRad = (30 * Math.PI) / 180 // 60 deg full architectural flare
+  const planeWidth = 2.65
+  const planeHeight = 3.2
+  const apexY = 0.91
+  const halfAngleRad = (34 * Math.PI) / 180 // ~68 deg total architectural fan
   const tanHalf = Math.tan(halfAngleRad)
 
   for (let py = 0; py < size; py++) {
-    const ny = py / (size - 1) // 0 top, 1 bottom
-    const dyWorld = (apexY - ny) * planeHeight // meters upward from sconce opening
+    const ny = py / (size - 1)
+    const dyWorld = (apexY - ny) * planeHeight
 
     for (let px = 0; px < size; px++) {
       const nx = px / (size - 1)
-      const dxWorld = Math.abs(nx - 0.5) * planeWidth // meters from centerline
+      const dxWorld = Math.abs(nx - 0.5) * planeWidth
       const idx = (py * size + px) * 4
 
       if (dyWorld < -0.26) {
@@ -331,38 +443,32 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
       }
 
       const clampedDy = Math.max(0, dyWorld)
-      const coneHalfWidth = 0.085 + clampedDy * tanHalf
+      const coneHalfWidth = 0.09 + clampedDy * tanHalf
       const radialNorm = dxWorld / coneHalfWidth
 
-      // Lush wide core with feathered outer edge
-      const coreMask = 1 - smoothstep(0.46, 1.04, radialNorm)
-      // Subtle extra outer scatter around the cone shoulders for richness
-      const outerWash = (1 - smoothstep(0.0, 1.38, radialNorm)) * 0.24
-
-      // Soft aperture start right at the brass sconce collar
+      const coreMask = 1 - smoothstep(0.42, 1.05, radialNorm)
+      const outerWash = (1 - smoothstep(0.0, 1.42, radialNorm)) * 0.28
       const collarMask = smoothstep(-0.14, 0.08, dyWorld)
 
-      // Smooth radial quadratic falloff reaching 0 comfortably before top edge (2.82m available)
-      const dist = Math.hypot(dxWorld * 0.62, clampedDy)
-      const distNorm = Math.min(1, dist / 2.48)
-      const verticalFalloff = Math.pow(1 - distNorm, 2.05)
+      const dist = Math.hypot(dxWorld * 0.58, clampedDy)
+      const distNorm = Math.min(1, dist / 2.62)
+      const verticalFalloff = Math.pow(1 - distNorm, 2.0)
 
-      // Strict border guards so zero rectangular edges ever appear
-      const borderGuardX = 1 - smoothstep(planeWidth * 0.36, planeWidth * 0.49, dxWorld)
+      const borderGuardX = 1 - smoothstep(planeWidth * 0.35, planeWidth * 0.49, dxWorld)
       const borderGuardY = smoothstep(0.03, 0.16, ny)
 
       const mainBeam = coreMask * collarMask * verticalFalloff
-      const softHalo = outerWash * collarMask * Math.pow(1 - Math.min(1, dist / 2.15), 2.3)
-
-      // Warm contact glow hugging the brass cap opening
+      const softHalo = outerWash * collarMask * Math.pow(1 - Math.min(1, dist / 2.25), 2.25)
       const capGlow =
-        Math.exp(-(dxWorld * dxWorld) / 0.06 - (dyWorld * dyWorld) / 0.09) * 0.58
+        Math.exp(-(dxWorld * dxWorld) / 0.07 - (dyWorld * dyWorld) / 0.095) * 0.6
 
-      const intensity = Math.min(1, (mainBeam * 1.15 + softHalo + capGlow) * borderGuardX * borderGuardY)
+      const intensity = Math.min(
+        1,
+        (mainBeam * 1.18 + softHalo + capGlow) * borderGuardX * borderGuardY,
+      )
 
-      // Rich tungsten color shift: #FFF1D2 (255,241,210) -> #FFB85C (255,184,92) -> #C96E24 (201,110,36)
       const tMid = smoothstep(0.0, 0.72, clampedDy)
-      const tFar = smoothstep(0.55, 2.0, clampedDy)
+      const tFar = smoothstep(0.55, 2.1, clampedDy)
       const r = lerp(lerp(255, 255, tMid), 201, tFar)
       const g = lerp(lerp(241, 184, tMid), 110, tFar)
       const b = lerp(lerp(210, 92, tMid), 36, tFar)
@@ -448,6 +554,11 @@ export function disposeCachedTextures(): void {
     aisleStoneCache.bumpMap.dispose()
     aisleStoneCache.roughnessMap.dispose()
     aisleStoneCache = null
+  }
+  if (leatherCache) {
+    leatherCache.bumpMap.dispose()
+    leatherCache.roughnessMap.dispose()
+    leatherCache = null
   }
   if (sconceConeCache) {
     sconceConeCache.dispose()

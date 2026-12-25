@@ -130,7 +130,7 @@ export function AuditoriumShell() {
 
   const sideFlutedTex = useMemo(() => createFlutedWallTextures(12, 1), [])
   const backFlutedTex = useMemo(() => createFlutedWallTextures(7, 1), [])
-  const carpetTex = useMemo(() => createCarpetRiserTextures(6, 2), [])
+  const carpetTex = useMemo(() => createCarpetRiserTextures(9, 3), [])
   const stoneTex = useMemo(() => createAisleStoneTextures(1.5, 1), [])
   const haloTex = useMemo(() => createDownlightHaloTexture(), [])
 
@@ -139,7 +139,7 @@ export function AuditoriumShell() {
       new THREE.MeshStandardMaterial({
         color: '#FFD08E',
         emissive: '#FFAD4D',
-        emissiveIntensity: 2.6,
+        emissiveIntensity: 2.8,
         roughness: 0.25,
         toneMapped: false,
       }),
@@ -164,7 +164,7 @@ export function AuditoriumShell() {
       new THREE.MeshStandardMaterial({
         color: '#FFD08E',
         emissive: '#FFAD4D',
-        emissiveIntensity: 2.8,
+        emissiveIntensity: 3.2,
         roughness: 0.25,
         toneMapped: false,
       }),
@@ -187,7 +187,7 @@ export function AuditoriumShell() {
     const carpetTop = new THREE.MeshStandardMaterial({
       map: carpetTex.map,
       bumpMap: carpetTex.bumpMap,
-      bumpScale: 0.015,
+      bumpScale: 0.024,
       roughnessMap: carpetTex.roughnessMap,
       roughness: 1,
       metalness: 0.02,
@@ -244,13 +244,13 @@ export function AuditoriumShell() {
     const f = currentFactor.current
 
     if (stairLedRef.current) {
-      stairLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.75, 2.6, f)
+      stairLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(1.05, 2.8, f)
     }
     if (stairBounceRef.current) {
-      stairBounceRef.current.opacity = THREE.MathUtils.lerp(0.14, 0.42, f)
+      stairBounceRef.current.opacity = THREE.MathUtils.lerp(0.2, 0.45, f)
     }
     if (crossLedRef.current) {
-      crossLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.65, 2.8, f)
+      crossLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(1.0, 3.2, f)
     }
     if (downlightLensRef.current) {
       downlightLensRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.04, 4.0, f)
@@ -474,10 +474,10 @@ export function AuditoriumShell() {
                       </mesh>
                       {/* Thick warm glowing LED safety strip along front top edge */}
                       <mesh
-                        position={[xPos, tread.topY - 0.018, tread.zStart - 0.004]}
+                        position={[xPos, tread.topY - 0.022, tread.zStart - 0.004]}
                         material={stairLedMaterial}
                       >
-                        <boxGeometry args={[ROOM.aisleWidth - 0.08, 0.024, 0.036]} />
+                        <boxGeometry args={[ROOM.aisleWidth - 0.06, 0.032, 0.045]} />
                       </mesh>
                       {/* Subtle warm contact bounce glow strip underneath */}
                       <mesh
