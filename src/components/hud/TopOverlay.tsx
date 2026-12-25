@@ -1,4 +1,4 @@
-import { Moon, Sun, Volume2, VolumeX } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import type { HighlightedTier } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 
@@ -13,11 +13,9 @@ export function TopOverlay() {
   const bookingSheetOpen = useCinemaStore((state) => state.bookingSheetOpen)
   const highlightedTier = useCinemaStore((state) => state.highlightedTier)
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
-  const videoMuted = useCinemaStore((state) => state.videoMuted)
 
   const setHighlightedTier = useCinemaStore((state) => state.setHighlightedTier)
   const toggleLights = useCinemaStore((state) => state.toggleLights)
-  const toggleMute = useCinemaStore((state) => state.toggleMute)
 
   const hideTierPill = viewMode === 'seat' || bookingSheetOpen
 
@@ -84,21 +82,6 @@ export function TopOverlay() {
             }`}
           />
         </span>
-      </button>
-
-      {/* Whisper-quiet Mute Icon Button */}
-      <button
-        type="button"
-        onClick={toggleMute}
-        aria-label="Toggle trailer audio"
-        title={videoMuted ? 'Unmute trailer audio' : 'Mute trailer audio'}
-        className="hud-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/[0.08]"
-      >
-        {videoMuted ? (
-          <VolumeX className="h-3.5 w-3.5 text-[#F7F3EE]/52 transition-colors duration-300" />
-        ) : (
-          <Volume2 className="h-3.5 w-3.5 text-[#E8D5B5] transition-colors duration-300" />
-        )}
       </button>
     </div>
   )

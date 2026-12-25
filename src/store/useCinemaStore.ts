@@ -36,7 +36,6 @@ export interface CinemaState {
   highlightedTier: HighlightedTier
   lightsDimmed: boolean
   moviePlaying: boolean
-  videoMuted: boolean
   bookingSheetOpen: boolean
   bookingConfirmed: boolean
   bookingRef: string | null
@@ -54,7 +53,6 @@ export interface CinemaState {
   setLightsDimmed: (dimmed: boolean) => void
   toggleMovie: () => void
   setMoviePlaying: (playing: boolean) => void
-  toggleMute: () => void
   setBookingSheetOpen: (open: boolean) => void
   confirmBooking: (guestName?: string, guestEmail?: string) => void
   resetBooking: () => void
@@ -73,7 +71,6 @@ export const useCinemaStore = create<CinemaState>((set) => ({
   highlightedTier: 'all',
   lightsDimmed: false,
   moviePlaying: true,
-  videoMuted: true,
   bookingSheetOpen: false,
   bookingConfirmed: false,
   bookingRef: null,
@@ -137,11 +134,6 @@ export const useCinemaStore = create<CinemaState>((set) => ({
     })),
 
   setMoviePlaying: (playing) => set({ moviePlaying: playing }),
-
-  toggleMute: () =>
-    set((state) => ({
-      videoMuted: !state.videoMuted,
-    })),
 
   setBookingSheetOpen: (open) => set({ bookingSheetOpen: open }),
 

@@ -335,7 +335,6 @@ function applyCoverFit(tex: THREE.VideoTexture, video: HTMLVideoElement) {
 export function MovieScreen() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
   const moviePlaying = useCinemaStore((state) => state.moviePlaying)
-  const videoMuted = useCinemaStore((state) => state.videoMuted)
 
   const screenZ = ROOM.screenZ - ROOM.screenRecessDepth + 0.04
 
@@ -395,7 +394,8 @@ export function MovieScreen() {
     video.autoplay = true
     video.loop = true
     video.playsInline = true
-    video.muted = useCinemaStore.getState().videoMuted
+    video.muted = true
+    video.defaultMuted = true
     video.preload = 'auto'
     videoElRef.current = video
 
@@ -467,18 +467,18 @@ export function MovieScreen() {
     }
   }, [filmCanvas, canvasTexture])
 
-  // Sync audio mute & playback without interrupting video
+  // Keep trailer audio permanently muted and sync playback state
   useEffect(() => {
     const video = videoElRef.current
     if (!video) return
-    video.muted = videoMuted
+    video.muted = true
     if (moviePlaying) {
       const p = video.play()
       if (p) p.catch(() => {})
     } else {
       video.pause()
     }
-  }, [moviePlaying, videoMuted])
+  }, [moviePlaying])
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
