@@ -507,10 +507,10 @@ export function MovieScreen() {
 
     currentBounceColorRef.current.lerp(targetBounceColorRef.current, 1 - Math.exp(-4.5 * dt))
 
-    // Real-time auditorium screen bounce lights
+    // Real-time auditorium screen bounce lights (higher front-lip contrast across rows A-C)
     if (primaryBounceRef.current) {
       primaryBounceRef.current.color.copy(currentBounceColorRef.current)
-      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(24.0, 5.5, f)
+      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(28.0, 5.5, f)
     }
     if (rearBounceRef.current) {
       rearBounceRef.current.color.copy(currentBounceColorRef.current)
@@ -569,8 +569,8 @@ export function MovieScreen() {
         position={[0, ROOM.screenCenterY + 0.15, ROOM.screenZ + 1.8]}
         color="#D99B58"
         intensity={0}
-        distance={16}
-        decay={1.45}
+        distance={15}
+        decay={1.4}
       />
       <pointLight
         ref={rearBounceRef}

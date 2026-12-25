@@ -20,20 +20,20 @@ export function TopOverlay() {
   const showHint = selectedSeatIds.length === 0 && !activeSeatId && !hoveredSeatId
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col items-start gap-2 p-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:p-5">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col items-start gap-2 px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-5 sm:pt-[max(1rem,env(safe-area-inset-top))]">
       {/* Top-Left Cinema Identity Badge */}
-      <div className="pointer-events-auto rounded-2xl border border-white/11 bg-[#100E12]/72 px-3.5 py-2 shadow-[0_12px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl sm:px-4 sm:py-2.5">
+      <div className="pointer-events-auto rounded-2xl border border-white/11 bg-[#100E12]/72 px-3 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl sm:px-3.5 sm:py-2">
         <div className="flex items-center gap-2 whitespace-nowrap">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[#F5A623]" />
-          <span className="font-display text-[11px] font-semibold tracking-[0.14em] text-[#F7F5F2] uppercase sm:text-[12px]">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5A623] sm:h-2 sm:w-2" />
+          <span className="font-display text-[11px] font-semibold tracking-[0.14em] text-[#F7F5F2] uppercase sm:text-[11.5px]">
             {CINEMA_META.screenLabel}
           </span>
-          <span className="text-[12px] text-[#A9A29E]">·</span>
-          <span className="text-[12px] font-medium text-[#D6D0C8] sm:text-[13px]">
+          <span className="text-[11.5px] text-[#A9A29E]">·</span>
+          <span className="text-[11.5px] font-medium text-[#D6D0C8] sm:text-[12px]">
             {CINEMA_META.movieTitle}
           </span>
         </div>
-        <p className="mt-0.5 font-mono text-[10px] text-[#A9A29E] tabular-nums sm:text-[10.5px]">
+        <p className="mt-0.5 font-mono text-[9.5px] text-[#A9A29E] tabular-nums sm:text-[10px]">
           {CINEMA_META.showtime}
           <span className="hidden sm:inline"> · {CINEMA_META.format}</span>
         </p>
@@ -47,7 +47,7 @@ export function TopOverlay() {
             : 'pointer-events-auto opacity-100'
         }`}
       >
-        <div className="flex items-center gap-0.5 rounded-full border border-white/11 bg-[#100E12]/72 p-1 shadow-[0_12px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl">
+        <div className="flex items-center gap-0.5 rounded-full border border-white/11 bg-[#100E12]/72 p-0.5 shadow-[0_12px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl">
           {TIER_OPTIONS.map((option) => {
             const active = highlightedTier === option.value
             return (
@@ -55,7 +55,7 @@ export function TopOverlay() {
                 key={option.value}
                 type="button"
                 onClick={() => setHighlightedTier(option.value)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-200 sm:px-3 sm:text-[11.5px] ${
+                className={`rounded-full border px-2.5 py-1 text-[10.5px] font-medium whitespace-nowrap transition-colors duration-200 sm:px-2.5 sm:py-1 sm:text-[11px] ${
                   active
                     ? 'border-[#F5A623]/40 bg-[#F5A623]/18 text-[#FFB84D]'
                     : 'border-transparent text-[#A9A29E] hover:text-[#F7F5F2]'

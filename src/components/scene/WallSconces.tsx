@@ -5,9 +5,9 @@ import { ROOM, SCONCE_Z_POSITIONS, getSconceY } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { createSconceConeTexture } from '../../three/textures'
 
-const CONE_WIDTH = 2.65
-const CONE_HEIGHT = 3.2
-const CONE_OFFSET_Y = 0.22 + (0.5 - 0.09) * CONE_HEIGHT - 0.06 // ~1.472m
+const CONE_WIDTH = 2.35
+const CONE_HEIGHT = 3.15
+const CONE_OFFSET_Y = 0.22 + (0.5 - 0.09) * CONE_HEIGHT - 0.06 // ~1.452m
 
 export function WallSconces() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
@@ -47,14 +47,15 @@ export function WallSconces() {
       lensMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.45, 3.2, f)
     }
 
-    const coneOpacity = THREE.MathUtils.lerp(0.18, 1.0, f)
+    // Keep a crisp subtle ~52 deg V-cone silhouette visible in blackout mode
+    const coneOpacity = THREE.MathUtils.lerp(0.34, 0.98, f)
     for (const mat of coneMaterialsRef.current) {
       if (mat) {
         mat.opacity = coneOpacity
       }
     }
 
-    const rimIntensity = THREE.MathUtils.lerp(0.55, 3.2, f)
+    const rimIntensity = THREE.MathUtils.lerp(0.6, 3.4, f)
     for (const light of rimLightsRef.current) {
       if (light) {
         light.intensity = rimIntensity

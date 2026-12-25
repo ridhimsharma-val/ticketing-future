@@ -698,6 +698,16 @@ export function AuditoriumShell() {
           <meshStandardMaterial color="#1C1921" roughness={0.9} metalness={0.06} />
         </mesh>
 
+        {/* Subtle dark anodized horizontal wall-rail accent framing the screen recess */}
+        <mesh position={[0, screenBottom - 0.24, ROOM.screenZ + 0.015]}>
+          <boxGeometry args={[ROOM.width - 0.08, 0.028, 0.03]} />
+          <meshStandardMaterial color="#231F26" metalness={0.45} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, screenTop + 0.24, ROOM.screenZ + 0.015]}>
+          <boxGeometry args={[ROOM.width - 0.08, 0.028, 0.03]} />
+          <meshStandardMaterial color="#231F26" metalness={0.45} roughness={0.5} />
+        </mesh>
+
         {/* Sealed back wall behind screen recess */}
         <mesh position={[0, wallCenterY, ROOM.screenZ - prosceniumDepth - 0.06]}>
           <boxGeometry args={[ROOM.width + 0.48, wallHeight, 0.12]} />

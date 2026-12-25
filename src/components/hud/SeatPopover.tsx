@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import * as THREE from 'three'
 import { Html } from '@react-three/drei'
 import { Eye, Minus, Plus, X } from 'lucide-react'
 import {
@@ -8,6 +9,28 @@ import {
 } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { interactionState } from '../../three/interactionState'
+
+const _projVec = new THREE.Vector3()
+
+function clampPopoverPosition(
+  el: THREE.Object3D,
+  camera: THREE.Camera,
+  size: { width: number; height: number },
+): number[] {
+  _projVec.setFromMatrixPosition(el.matrixWorld)
+  _projVec.project(camera)
+
+  const widthHalf = size.width * 0.5
+  const heightHalf = size.height * 0.5
+  const rawX = _projVec.x * widthHalf + widthHalf
+  const rawY = -(_projVec.y * heightHalf) + heightHalf
+
+  // Keep 244px card safely clear of viewport edges, TopOverlay, and BottomControlBar
+  const padX = Math.min(134, size.width * 0.48)
+  const clampedX = Math.max(padX, Math.min(size.width - padX, rawX))
+  const clampedY = Math.max(118, Math.min(size.height - 112, rawY))
+  return [clampedX, clampedY]
+}
 
 export function SeatPopover() {
   const viewMode = useCinemaStore((state) => state.viewMode)
@@ -41,14 +64,16 @@ export function SeatPopover() {
   if (!seat) return null
 
   const [sx, floorY, sz] = seat.position
-  const offsetX = sx > 1.8 ? -0.68 : 0.68
+  const offsetX = sx > 1.2 ? -0.82 : sx < -1.2 ? 0.82 : 0.72
+  const offsetY = sz > 7.4 ? 1.05 : sz < -2.8 ? 1.62 : 1.48
   const isSelected = selectedSeatIds.includes(seat.id)
   const atLimit = !isSelected && selectedSeatIds.length >= MAX_SELECTABLE_SEATS
 
   return (
     <Html
-      position={[sx + offsetX, floorY + 1.48, sz]}
+      position={[sx + offsetX, floorY + offsetY, sz]}
       center
+      calculatePosition={clampPopoverPosition}
       zIndexRange={[20, 0]}
       style={{ pointerEvents: 'auto' }}
     >

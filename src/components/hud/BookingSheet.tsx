@@ -313,7 +313,7 @@ export function BookingSheet() {
             </div>
 
             {/* Pinned footer */}
-            <div className="border-t border-white/10 px-6 py-4">
+            <div className="border-t border-white/10 px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button
                 type="submit"
                 disabled={selectedSeats.length === 0}
@@ -404,7 +404,7 @@ export function BookingSheet() {
             </div>
 
             {/* Footer actions */}
-            <div className="space-y-2.5 border-t border-white/10 px-6 py-4">
+            <div className="space-y-2.5 border-t border-white/10 px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button
                 type="button"
                 onClick={handlePreviewMySeat}

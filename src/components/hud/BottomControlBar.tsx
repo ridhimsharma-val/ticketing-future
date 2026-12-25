@@ -58,7 +58,7 @@ export function BottomControlBar() {
         onClick={toggleLights}
         title={lightsDimmed ? 'Turn house lights on' : 'Dim house lights'}
         aria-label={lightsDimmed ? 'Turn house lights on' : 'Dim house lights'}
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-200 ${
+        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-200 sm:px-2.5 ${
           lightsDimmed
             ? 'bg-white/6 text-[#FFB84D]/85 hover:bg-white/10'
             : 'text-[#F7F5F2] hover:bg-white/10'
@@ -77,7 +77,7 @@ export function BottomControlBar() {
         onClick={toggleMovie}
         title={moviePlaying ? 'Pause Solstice' : 'Play Solstice'}
         aria-label={moviePlaying ? 'Pause movie' : 'Play movie'}
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-200 ${
+        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-200 sm:px-2.5 ${
           moviePlaying
             ? 'bg-[#F5A623]/18 text-[#FFB84D] hover:bg-[#F5A623]/25'
             : 'text-[#F7F5F2] hover:bg-white/10'
@@ -109,21 +109,22 @@ export function BottomControlBar() {
 
   return (
     <div
-      className={`fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-24px)] -translate-x-1/2 transition-all duration-300 ease-out ${
+      className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 max-w-[calc(100vw-20px)] -translate-x-1/2 transition-all duration-300 ease-out ${
         bookingSheetOpen
           ? 'pointer-events-none translate-y-3 opacity-0'
           : 'pointer-events-auto translate-y-0 opacity-100'
       }`}
     >
-      <div className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-[#100E12]/80 px-2 py-1.5 shadow-[0_20px_54px_rgba(0,0,0,0.62)] backdrop-blur-xl sm:gap-1.5">
+      <div className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-[#100E12]/80 px-1.5 py-1 shadow-[0_20px_54px_rgba(0,0,0,0.62)] backdrop-blur-xl sm:gap-1 sm:px-2 sm:py-1.5">
         {viewMode === 'overview' ? (
           <>
             {/* Selected seat readout */}
-            <div className="flex shrink-0 items-center gap-1.5 px-2 text-[12px] whitespace-nowrap tabular-nums sm:px-3">
+            <div className="flex shrink-0 items-center gap-1 px-2 text-[11.5px] whitespace-nowrap tabular-nums sm:gap-1.5 sm:px-2.5 sm:text-[12px]">
               {seatCount > 0 ? (
                 <>
                   <span className="font-medium text-[#F7F5F2]">
-                    {seatCount} {seatCount === 1 ? 'seat' : 'seats'} · {formatINR(subtotal)}
+                    {seatCount} {seatCount === 1 ? 'seat' : 'seats'}
+                    <span className="hidden sm:inline"> · {formatINR(subtotal)}</span>
                   </span>
                   <button
                     type="button"
@@ -170,10 +171,11 @@ export function BottomControlBar() {
             <button
               type="button"
               onClick={exitSeatView}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/8 px-3 py-1.5 text-[12px] font-medium whitespace-nowrap text-[#F7F5F2] transition-colors duration-200 hover:bg-white/14"
+              aria-label="Back to Map"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/8 px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-[#F7F5F2] transition-colors duration-200 hover:bg-white/14 sm:px-3 sm:text-[12px]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to Map</span>
+              <span className="hidden sm:inline">Back to Map</span>
             </button>
 
             <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />

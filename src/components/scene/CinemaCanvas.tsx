@@ -4,6 +4,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
 import { useCinemaStore } from '../../store/useCinemaStore'
+import { disposeSharedSeatResources } from '../../three/seatResources'
+import { disposeCachedTextures } from '../../three/textures'
 import { AuditoriumShell } from './AuditoriumShell'
 import { CameraRig } from './CameraRig'
 import { MovieScreen } from './MovieScreen'
@@ -17,9 +19,21 @@ function ShadowBakeOnce() {
     const raf = requestAnimationFrame(() => {
       gl.shadowMap.needsUpdate = true
     })
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+    }
   }, [gl])
 
+  return null
+}
+
+function ResourceCleanupOnUnmount() {
+  useEffect(() => {
+    return () => {
+      disposeSharedSeatResources()
+      disposeCachedTextures()
+    }
+  }, [])
   return null
 }
 
@@ -45,7 +59,7 @@ function BaseRoomLighting() {
     if (keyRef.current) {
       keyRef.current.intensity = THREE.MathUtils.lerp(0.02, 0.24, f)
     }
-    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.08, 0.34, f)
+    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.18, 0.38, f)
   })
 
   return (
@@ -106,7 +120,15 @@ export function CinemaCanvas() {
         <color attach="background" args={['#070709']} />
         <fog attach="fog" args={['#070709', 20, 40]} />
 
-        <Environment resolution={256} frames={1} environmentIntensity={0.34}>
+        <Environment resolution={256} frames={1} environmentIntensity={0.38}>
+          {/* High screen-wall rim catchlight so leather headrest curves glint in blackout */}
+          <Lightformer
+            form="rect"
+            intensity={1.3}
+            color="#C9D2E2"
+            position={[0, 4.9, -7.2]}
+            scale={[8.2, 1.4, 1]}
+          />
           {/* Large warm-ivory ceiling bounce panel */}
           <Lightformer
             form="rect"
@@ -153,6 +175,7 @@ export function CinemaCanvas() {
         </Environment>
 
         <ShadowBakeOnce />
+        <ResourceCleanupOnUnmount />
         <BaseRoomLighting />
         <AuditoriumShell />
         <WallSconces />

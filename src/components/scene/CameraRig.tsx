@@ -119,6 +119,14 @@ function clampCameraToHall(
   }
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
   return t * t * (3 - 2 * t)
@@ -240,6 +248,19 @@ export function CameraRig() {
       applyOverviewLimits(controls)
       controls.enabled = true
       setTransitioningCamera(false)
+    }
+
+    // Respect prefers-reduced-motion: skip automatic overhead intro & land directly on Pose B
+    if (prefersReducedMotion()) {
+      perspCam.position.set(...POSE_B.pos)
+      perspCam.fov = POSE_B.fov
+      perspCam.updateProjectionMatrix()
+      controls.target.set(...POSE_B.target)
+      applyOverviewLimits(controls)
+      controls.enabled = true
+      controls.update()
+      introCompletedRef.current = true
+      return
     }
 
     // Set initial Pose A immediately
@@ -421,6 +442,7 @@ export function CameraRig() {
         const qMid = tempObj.quaternion.clone()
 
         const progress = { u: 0 }
+        const reduced = prefersReducedMotion()
         const tl = gsap.timeline({
           onComplete: () => {
             timelineRef.current = null
@@ -438,7 +460,7 @@ export function CameraRig() {
 
         tl.to(progress, {
           u: 1,
-          duration: 1.65,
+          duration: reduced ? 0.45 : 1.65,
           ease: 'power2.inOut',
           onUpdate: () => {
             const u = progress.u
@@ -466,6 +488,7 @@ export function CameraRig() {
         mid.y = Math.max(p0.y, pose.camEnd.y) + 0.18
         const posCurve = new THREE.CatmullRomCurve3([p0, mid, pose.camEnd], false, 'centripetal', 0.5)
 
+        const reduced = prefersReducedMotion()
         const progress = { u: 0 }
         const tl = gsap.timeline({
           onComplete: () => {
@@ -484,7 +507,7 @@ export function CameraRig() {
 
         tl.to(progress, {
           u: 1,
-          duration: 0.85,
+          duration: reduced ? 0.35 : 0.85,
           ease: 'power2.inOut',
           onUpdate: () => {
             const u = progress.u
@@ -536,6 +559,7 @@ export function CameraRig() {
       controls.enabled = false
       setTransitioningCamera(true)
 
+      const reduced = prefersReducedMotion()
       const progress = { u: 0 }
       const tl = gsap.timeline({
         onComplete: () => {
@@ -554,7 +578,7 @@ export function CameraRig() {
 
       tl.to(progress, {
         u: 1,
-        duration: 1.35,
+        duration: reduced ? 0.45 : 1.35,
         ease: 'power2.inOut',
         onUpdate: () => {
           const u = progress.u

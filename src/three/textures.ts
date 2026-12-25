@@ -386,8 +386,8 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Roughness: 0.38 on raised pebble peaks -> 0.58 in creased valleys
-      const roughVal = Math.round(lerp(0.58, 0.38, h) * 255)
+      // Roughness: 0.36 on raised pebble peaks -> 0.56 in creased valleys
+      const roughVal = Math.round(lerp(0.56, 0.36, h) * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
       roughImg.data[idx + 2] = roughVal
@@ -406,8 +406,8 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
 }
 
 /**
- * 512x512 wide, lush architectural tungsten V-cone wash (~68 deg fan) pointing upward.
- * Aspect-matched to 2.65m x 3.2m plane with zero hard box borders.
+ * 512x512 crisp architectural tungsten V-cone wash (~52 deg fan) pointing upward.
+ * Aspect-matched to 2.35m x 3.15m plane with tight feathered edges and zero box borders.
  */
 export function createSconceConeTexture(): THREE.CanvasTexture {
   if (sconceConeCache) return sconceConeCache
@@ -419,10 +419,10 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   const img = ctx.createImageData(size, size)
 
-  const planeWidth = 2.65
-  const planeHeight = 3.2
+  const planeWidth = 2.35
+  const planeHeight = 3.15
   const apexY = 0.91
-  const halfAngleRad = (34 * Math.PI) / 180 // ~68 deg total architectural fan
+  const halfAngleRad = (26 * Math.PI) / 180 // razor-clean ~52 deg architectural V-cone
   const tanHalf = Math.tan(halfAngleRad)
 
   for (let py = 0; py < size; py++) {
@@ -434,7 +434,7 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
       const dxWorld = Math.abs(nx - 0.5) * planeWidth
       const idx = (py * size + px) * 4
 
-      if (dyWorld < -0.26) {
+      if (dyWorld < -0.22) {
         img.data[idx] = 0
         img.data[idx + 1] = 0
         img.data[idx + 2] = 0
@@ -443,35 +443,36 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
       }
 
       const clampedDy = Math.max(0, dyWorld)
-      const coneHalfWidth = 0.09 + clampedDy * tanHalf
+      const coneHalfWidth = 0.08 + clampedDy * tanHalf
       const radialNorm = dxWorld / coneHalfWidth
 
-      const coreMask = 1 - smoothstep(0.42, 1.05, radialNorm)
-      const outerWash = (1 - smoothstep(0.0, 1.42, radialNorm)) * 0.28
-      const collarMask = smoothstep(-0.14, 0.08, dyWorld)
+      // Tight crisp architectural wall-wash cutoff
+      const coreMask = 1 - smoothstep(0.62, 0.98, radialNorm)
+      const outerWash = (1 - smoothstep(0.0, 1.18, radialNorm)) * 0.12
+      const collarMask = smoothstep(-0.1, 0.06, dyWorld)
 
-      const dist = Math.hypot(dxWorld * 0.58, clampedDy)
-      const distNorm = Math.min(1, dist / 2.62)
-      const verticalFalloff = Math.pow(1 - distNorm, 2.0)
+      const dist = Math.hypot(dxWorld * 0.45, clampedDy)
+      const distNorm = Math.min(1, dist / 2.55)
+      const verticalFalloff = Math.pow(1 - distNorm, 1.95)
 
-      const borderGuardX = 1 - smoothstep(planeWidth * 0.35, planeWidth * 0.49, dxWorld)
-      const borderGuardY = smoothstep(0.03, 0.16, ny)
+      const borderGuardX = 1 - smoothstep(planeWidth * 0.38, planeWidth * 0.49, dxWorld)
+      const borderGuardY = smoothstep(0.03, 0.14, ny)
 
       const mainBeam = coreMask * collarMask * verticalFalloff
-      const softHalo = outerWash * collarMask * Math.pow(1 - Math.min(1, dist / 2.25), 2.25)
+      const softHalo = outerWash * collarMask * Math.pow(1 - Math.min(1, dist / 2.15), 2.2)
       const capGlow =
-        Math.exp(-(dxWorld * dxWorld) / 0.07 - (dyWorld * dyWorld) / 0.095) * 0.6
+        Math.exp(-(dxWorld * dxWorld) / 0.048 - (dyWorld * dyWorld) / 0.072) * 0.62
 
       const intensity = Math.min(
         1,
-        (mainBeam * 1.18 + softHalo + capGlow) * borderGuardX * borderGuardY,
+        (mainBeam * 1.2 + softHalo + capGlow) * borderGuardX * borderGuardY,
       )
 
-      const tMid = smoothstep(0.0, 0.72, clampedDy)
-      const tFar = smoothstep(0.55, 2.1, clampedDy)
-      const r = lerp(lerp(255, 255, tMid), 201, tFar)
-      const g = lerp(lerp(241, 184, tMid), 110, tFar)
-      const b = lerp(lerp(210, 92, tMid), 36, tFar)
+      const tMid = smoothstep(0.0, 0.68, clampedDy)
+      const tFar = smoothstep(0.55, 2.0, clampedDy)
+      const r = lerp(lerp(255, 255, tMid), 208, tFar)
+      const g = lerp(lerp(244, 188, tMid), 116, tFar)
+      const b = lerp(lerp(214, 96, tMid), 42, tFar)
 
       img.data[idx] = Math.round(r * intensity)
       img.data[idx + 1] = Math.round(g * intensity)
