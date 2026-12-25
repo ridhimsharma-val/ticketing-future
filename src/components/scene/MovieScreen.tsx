@@ -15,6 +15,9 @@ const ACTUAL_H = 380
 const FILM_W = 1280
 const FILM_H = 570
 const LOOP_DURATION = 16.0
+const OUTRO_DURATION_THRESHOLD = 32.2
+const OUTRO_JUMP_TIME = 31.5
+const FADE_EDGE_SEC = 0.25
 
 function hash1(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453
@@ -26,7 +29,6 @@ function drawEclipseScene(ctx: CanvasRenderingContext2D, t: number, alpha: numbe
   ctx.save()
   ctx.globalAlpha = alpha
 
-  // Warm golden-amber horizon sky fading to deep indigo zenith
   const sky = ctx.createLinearGradient(0, 0, 0, FILM_H)
   sky.addColorStop(0.0, '#0C1224')
   sky.addColorStop(0.32, '#1A263E')
@@ -40,7 +42,6 @@ function drawEclipseScene(ctx: CanvasRenderingContext2D, t: number, alpha: numbe
   const sunX = FILM_W * (0.48 + Math.sin(t * 0.25) * 0.03)
   const sunY = FILM_H * (0.58 - t * 0.015)
 
-  // Outer golden corona glow
   const corona = ctx.createRadialGradient(sunX, sunY, 36, sunX, sunY, 420)
   corona.addColorStop(0.0, 'rgba(255, 240, 195, 0.95)')
   corona.addColorStop(0.18, 'rgba(255, 178, 72, 0.75)')
@@ -49,7 +50,6 @@ function drawEclipseScene(ctx: CanvasRenderingContext2D, t: number, alpha: numbe
   ctx.fillStyle = corona
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
-  // Subtle horizontal anamorphic lens flare streak
   const flare = ctx.createLinearGradient(sunX - 540, sunY, sunX + 540, sunY)
   flare.addColorStop(0.0, 'rgba(255, 196, 110, 0)')
   flare.addColorStop(0.42, 'rgba(255, 212, 140, 0.18)')
@@ -59,7 +59,6 @@ function drawEclipseScene(ctx: CanvasRenderingContext2D, t: number, alpha: numbe
   ctx.fillStyle = flare
   ctx.fillRect(0, sunY - 6, FILM_W, 12)
 
-  // Dark eclipsing celestial disc with glowing rim
   ctx.beginPath()
   ctx.arc(sunX, sunY, 74, 0, Math.PI * 2)
   ctx.fillStyle = '#0A0910'
@@ -68,7 +67,6 @@ function drawEclipseScene(ctx: CanvasRenderingContext2D, t: number, alpha: numbe
   ctx.strokeStyle = 'rgba(255, 224, 150, 0.82)'
   ctx.stroke()
 
-  // Layered misty mountain silhouettes
   const layers = [
     { base: 0.72, amp: 52, freq: 0.0042, phase: 0.4, color: '#1B2234' },
     { base: 0.77, amp: 38, freq: 0.0065, phase: 2.1, color: '#111622' },
@@ -89,7 +87,6 @@ function drawEclipseScene(ctx: CanvasRenderingContext2D, t: number, alpha: numbe
     ctx.fill()
   }
 
-  // Reflective ocean shimmer below horizon
   const waterY = FILM_H * 0.79
   const waterGrad = ctx.createLinearGradient(0, waterY, 0, FILM_H)
   waterGrad.addColorStop(0.0, '#1D1824')
@@ -113,7 +110,6 @@ function drawTwilightScene(ctx: CanvasRenderingContext2D, t: number, alpha: numb
   ctx.save()
   ctx.globalAlpha = alpha
 
-  // Cool cyan/cobalt twilight sky
   const sky = ctx.createLinearGradient(0, 0, 0, FILM_H)
   sky.addColorStop(0.0, '#041226')
   sky.addColorStop(0.42, '#0A2F56')
@@ -123,7 +119,6 @@ function drawTwilightScene(ctx: CanvasRenderingContext2D, t: number, alpha: numb
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
-  // Sweeping luminous teal-cyan aurora waves
   for (let band = 0; band < 3; band++) {
     ctx.beginPath()
     const baseY = FILM_H * (0.24 + band * 0.14)
@@ -139,13 +134,15 @@ function drawTwilightScene(ctx: CanvasRenderingContext2D, t: number, alpha: numb
     ctx.closePath()
     const auroraGrad = ctx.createLinearGradient(0, baseY - 40, 0, baseY + 130)
     auroraGrad.addColorStop(0.0, 'rgba(64, 232, 240, 0)')
-    auroraGrad.addColorStop(0.45, band === 1 ? 'rgba(56, 198, 255, 0.36)' : 'rgba(64, 245, 224, 0.28)')
+    auroraGrad.addColorStop(
+      0.45,
+      band === 1 ? 'rgba(56, 198, 255, 0.36)' : 'rgba(64, 245, 224, 0.28)',
+    )
     auroraGrad.addColorStop(1.0, 'rgba(10, 60, 110, 0)')
     ctx.fillStyle = auroraGrad
     ctx.fill()
   }
 
-  // Horizon atmospheric glow & dark glassy ocean
   const horizonGlow = ctx.createRadialGradient(
     FILM_W * 0.5,
     FILM_H * 0.72,
@@ -192,15 +189,13 @@ function drawTitleSlate(ctx: CanvasRenderingContext2D, t: number, alpha: number)
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
-  // Slow horizontal warm-gold light sweep behind title
-  const sweepX = ((t * 0.22) % 1.4 - 0.2) * FILM_W
+  const sweepX = (((t * 0.22) % 1.4) - 0.2) * FILM_W
   const sweep = ctx.createRadialGradient(sweepX, FILM_H * 0.5, 10, sweepX, FILM_H * 0.5, 320)
   sweep.addColorStop(0.0, 'rgba(255, 198, 120, 0.22)')
   sweep.addColorStop(1.0, 'rgba(0, 0, 0, 0)')
   ctx.fillStyle = sweep
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
-  // Minimalist centered theatrical typography
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#F7F3EC'
@@ -230,7 +225,6 @@ function drawDuskCloudsScene(ctx: CanvasRenderingContext2D, t: number, alpha: nu
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
-  // Billowing warm amber clouds
   for (let i = 0; i < 8; i++) {
     const cx = ((i * 220 + t * 28 * (i % 2 === 0 ? 1 : -0.6) + 1600) % 1600) - 160
     const cy = FILM_H * (0.28 + (i % 3) * 0.18)
@@ -252,7 +246,6 @@ function drawSolsticeFrame(ctx: CanvasRenderingContext2D, elapsed: number) {
   ctx.fillStyle = '#050609'
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
-  // Crossfade weights across 4 scenes (total 16s)
   const fade = 1.2
   const wEclipse =
     t < 4.5
@@ -294,18 +287,17 @@ function drawSolsticeFrame(ctx: CanvasRenderingContext2D, elapsed: number) {
   drawTitleSlate(ctx, t, Math.max(0, Math.min(1, wTitle)))
   drawDuskCloudsScene(ctx, t, Math.max(0, Math.min(1, wDusk)))
 
-  // Atmospheric drifting stardust motes
   ctx.fillStyle = 'rgba(255, 244, 224, 0.38)'
   for (let i = 0; i < 42; i++) {
     const px = (hash1(i) * FILM_W + elapsed * (6 + hash1(i + 17) * 14)) % FILM_W
-    const py = (hash1(i + 91) * FILM_H * 0.78 + Math.sin(elapsed * 0.5 + i) * 12 + FILM_H) % FILM_H
+    const py =
+      (hash1(i + 91) * FILM_H * 0.78 + Math.sin(elapsed * 0.5 + i) * 12 + FILM_H) % FILM_H
     const r = 0.8 + hash1(i + 41) * 1.6
     ctx.beginPath()
     ctx.arc(px, py, r, 0, Math.PI * 2)
     ctx.fill()
   }
 
-  // Subtle theatrical vignette border
   const vig = ctx.createRadialGradient(
     FILM_W * 0.5,
     FILM_H * 0.5,
@@ -321,12 +313,31 @@ function drawSolsticeFrame(ctx: CanvasRenderingContext2D, elapsed: number) {
   ctx.restore()
 }
 
+function applyCoverFit(tex: THREE.VideoTexture, video: HTMLVideoElement) {
+  if (!video.videoWidth || !video.videoHeight) return
+  const videoAspect = video.videoWidth / video.videoHeight
+  const screenAspect = ROOM.screenWidth / ROOM.screenHeight
+
+  if (videoAspect > screenAspect) {
+    const rx = screenAspect / videoAspect
+    tex.repeat.set(rx, 1)
+    tex.offset.set((1 - rx) * 0.5, 0)
+  } else {
+    const ry = videoAspect / screenAspect
+    tex.repeat.set(1, ry)
+    tex.offset.set(0, (1 - ry) * 0.5)
+  }
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.needsUpdate = true
+}
+
 export function MovieScreen() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
   const moviePlaying = useCinemaStore((state) => state.moviePlaying)
   const videoMuted = useCinemaStore((state) => state.videoMuted)
 
-  const screenZ = ROOM.screenZ - ROOM.screenRecessDepth + 0.04 // -8.04m
+  const screenZ = ROOM.screenZ - ROOM.screenRecessDepth + 0.04
 
   const blankMatRef = useRef<THREE.MeshStandardMaterial>(null)
   const movieMatRef = useRef<THREE.MeshStandardMaterial>(null)
@@ -340,17 +351,18 @@ export function MovieScreen() {
   const canvasAccumRef = useRef(0)
   const sampleAccumRef = useRef(0)
 
-  const targetBounceColorRef = useRef(new THREE.Color('#D99B58'))
-  const currentBounceColorRef = useRef(new THREE.Color('#D99B58'))
+  const targetBounceColorRef = useRef(new THREE.Color('#4B6B64'))
+  const currentBounceColorRef = useRef(new THREE.Color('#4B6B64'))
   const samplerRef = useRef<ScreenColorSampler | null>(null)
 
   const videoReadyRef = useRef(false)
+  const videoErrorRef = useRef(false)
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   const canvasElRef = useRef<HTMLCanvasElement | null>(null)
   const canvasTexRef = useRef<THREE.CanvasTexture | null>(null)
   const videoTexRef = useRef<THREE.VideoTexture | null>(null)
 
-  // Lighter 854x380 procedural Solstice canvas with exact 1280x570 logical transform
+  // Fallback canvas texture (paused immediately once /videos/trailer.mp4 reaches readyState >= 2)
   const filmCanvas = useMemo(() => {
     const canvas = document.createElement('canvas')
     canvas.width = ACTUAL_W
@@ -366,11 +378,12 @@ export function MovieScreen() {
     tex.minFilter = THREE.LinearFilter
     tex.magFilter = THREE.LinearFilter
     tex.generateMipmaps = false
+    tex.wrapS = THREE.ClampToEdgeWrapping
+    tex.wrapT = THREE.ClampToEdgeWrapping
     tex.needsUpdate = true
     return tex
   }, [filmCanvas])
 
-  // Attempt optional /videos/trailer.mp4 with silent fallback to procedural Canvas film loop
   useEffect(() => {
     samplerRef.current = new ScreenColorSampler()
     canvasElRef.current = filmCanvas
@@ -382,7 +395,7 @@ export function MovieScreen() {
     video.autoplay = true
     video.loop = true
     video.playsInline = true
-    video.muted = true
+    video.muted = useCinemaStore.getState().videoMuted
     video.preload = 'auto'
     videoElRef.current = video
 
@@ -391,39 +404,52 @@ export function MovieScreen() {
     videoTex.minFilter = THREE.LinearFilter
     videoTex.magFilter = THREE.LinearFilter
     videoTex.generateMipmaps = false
+    videoTex.wrapS = THREE.ClampToEdgeWrapping
+    videoTex.wrapT = THREE.ClampToEdgeWrapping
     videoTexRef.current = videoTex
 
+    const tryPlay = () => {
+      if (useCinemaStore.getState().moviePlaying) {
+        const p = video.play()
+        if (p) p.catch(() => {})
+      }
+    }
+
+    const handleMetadata = () => {
+      applyCoverFit(videoTex, video)
+      tryPlay()
+    }
+
     const handleReady = () => {
-      if (video.videoWidth > 0 && video.videoHeight > 0) {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
         videoReadyRef.current = true
+        videoErrorRef.current = false
+        applyCoverFit(videoTex, video)
         if (movieMatRef.current) {
           movieMatRef.current.emissiveMap = videoTex
           movieMatRef.current.needsUpdate = true
         }
-        if (useCinemaStore.getState().moviePlaying) {
-          const playPromise = video.play()
-          if (playPromise) {
-            playPromise.catch(() => {
-              // Ignore browser autoplay restrictions silently
-            })
-          }
-        }
+        tryPlay()
       }
     }
 
     const handleError = () => {
       videoReadyRef.current = false
+      videoErrorRef.current = true
       if (movieMatRef.current) {
         movieMatRef.current.emissiveMap = canvasTexture
         movieMatRef.current.needsUpdate = true
       }
     }
 
+    video.addEventListener('loadedmetadata', handleMetadata)
     video.addEventListener('loadeddata', handleReady)
     video.addEventListener('canplay', handleReady)
     video.addEventListener('error', handleError)
+    tryPlay()
 
     return () => {
+      video.removeEventListener('loadedmetadata', handleMetadata)
       video.removeEventListener('loadeddata', handleReady)
       video.removeEventListener('canplay', handleReady)
       video.removeEventListener('error', handleError)
@@ -433,6 +459,7 @@ export function MovieScreen() {
       videoTex.dispose()
       canvasTexture.dispose()
       videoReadyRef.current = false
+      videoErrorRef.current = false
       videoElRef.current = null
       videoTexRef.current = null
       canvasTexRef.current = null
@@ -440,19 +467,14 @@ export function MovieScreen() {
     }
   }, [filmCanvas, canvasTexture])
 
-  // Sync video playback & mute state cleanly
+  // Sync audio mute & playback without interrupting video
   useEffect(() => {
     const video = videoElRef.current
     if (!video) return
     video.muted = videoMuted
-
-    if (moviePlaying && videoReadyRef.current) {
-      const playPromise = video.play()
-      if (playPromise) {
-        playPromise.catch(() => {
-          // Ignore autoplay restrictions silently
-        })
-      }
+    if (moviePlaying) {
+      const p = video.play()
+      if (p) p.catch(() => {})
     } else {
       video.pause()
     }
@@ -469,16 +491,44 @@ export function MovieScreen() {
     playMixRef.current = THREE.MathUtils.damp(playMixRef.current, playTarget, 2.8, dt)
     const mix = playMixRef.current
 
-    // Blank matte screen crossfade base
+    const video = videoElRef.current
+    const usingVideo = Boolean(videoReadyRef.current && video && !videoErrorRef.current)
+
+    // Outro guard for untrimmed 35.166s file: jump cleanly back to 0 before 0:32 black credit/SUBSCRIBE card
+    let edgeFade = 1.0
+    if (usingVideo && video) {
+      const hasDuration = Number.isFinite(video.duration) && video.duration > 0
+      const isUntrimmed = hasDuration && video.duration > OUTRO_DURATION_THRESHOLD
+      const loopEnd = isUntrimmed ? OUTRO_JUMP_TIME : hasDuration ? video.duration : 0
+
+      if (isUntrimmed && video.currentTime >= OUTRO_JUMP_TIME) {
+        video.currentTime = 0
+      }
+
+      if (loopEnd > 1.0) {
+        const ct = video.currentTime
+        if (ct < FADE_EDGE_SEC) {
+          edgeFade = THREE.MathUtils.lerp(0.85, 1.0, ct / FADE_EDGE_SEC)
+        } else if (ct > loopEnd - FADE_EDGE_SEC) {
+          edgeFade = THREE.MathUtils.lerp(0.85, 1.0, Math.max(0, (loopEnd - ct) / FADE_EDGE_SEC))
+        }
+      }
+    }
+
+    // Blank matte screen base (visible only if movie is faded out)
     if (blankMatRef.current) {
       blankMatRef.current.color.lerpColors(SCREEN_COLOR_OFF, SCREEN_COLOR_ON, f)
       blankMatRef.current.emissive.lerpColors(SCREEN_EMISSIVE_OFF, SCREEN_EMISSIVE_ON, f)
-      blankMatRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 0.42, f) * (1 - mix * 0.85)
+      blankMatRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 0.42, f) * (1 - mix)
     }
 
-    // Throttle procedural Solstice Canvas redraw & GPU upload to ~30 fps
-    const usingVideo = videoReadyRef.current && videoElRef.current
-    if (moviePlaying && !usingVideo && canvasElRef.current && canvasTexRef.current) {
+    // Only animate Solstice fallback canvas when trailer video failed to load / isn't ready
+    if (
+      moviePlaying &&
+      !usingVideo &&
+      canvasElRef.current &&
+      canvasTexRef.current
+    ) {
       elapsedRef.current += dt
       canvasAccumRef.current += dt
       if (canvasAccumRef.current >= 0.033) {
@@ -491,23 +541,23 @@ export function MovieScreen() {
       }
     }
 
-    // Movie overlay plane opacity & emissive crossfade
+    // Keep peak brightness below Bloom threshold (1.15) so bright 0:30 close-ups stay sharp
     if (movieMatRef.current) {
       const targetTex = usingVideo ? videoTexRef.current : canvasTexRef.current
       if (targetTex && movieMatRef.current.emissiveMap !== targetTex) {
         movieMatRef.current.emissiveMap = targetTex
         movieMatRef.current.needsUpdate = true
       }
-      movieMatRef.current.opacity = mix
-      movieMatRef.current.emissiveIntensity = mix * 0.96
+      movieMatRef.current.opacity = mix * edgeFade
+      movieMatRef.current.emissiveIntensity = mix * THREE.MathUtils.lerp(0.96, 0.84, f)
     }
 
-    // Sample screen bounce RGB at ~10 Hz while movie is visible
+    // Sample screen bounce RGB at ~10 Hz
     if (mix > 0.02 && samplerRef.current) {
       sampleAccumRef.current += dt
       if (sampleAccumRef.current >= 0.1) {
         sampleAccumRef.current = 0
-        const source = usingVideo ? videoElRef.current : canvasElRef.current
+        const source = usingVideo ? video : canvasElRef.current
         if (source) {
           samplerRef.current.sample(source, targetBounceColorRef.current)
         }
@@ -516,24 +566,22 @@ export function MovieScreen() {
 
     currentBounceColorRef.current.lerp(targetBounceColorRef.current, 1 - Math.exp(-4.5 * dt))
 
-    // Real-time auditorium screen bounce lights (subtle when Lights ON, rich across A-C when Dimmed)
     if (primaryBounceRef.current) {
       primaryBounceRef.current.color.copy(currentBounceColorRef.current)
-      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(28.0, 6.0, f)
+      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(24.0, 5.0, f)
     }
     if (rearBounceRef.current) {
       rearBounceRef.current.color.copy(currentBounceColorRef.current)
-      rearBounceRef.current.intensity = mix * THREE.MathUtils.lerp(8.5, 1.4, f)
+      rearBounceRef.current.intensity = mix * THREE.MathUtils.lerp(7.5, 1.5, f)
     }
     if (tintAmbientRef.current) {
       tintAmbientRef.current.color.copy(currentBounceColorRef.current)
-      tintAmbientRef.current.intensity = mix * THREE.MathUtils.lerp(0.28, 0.06, f)
+      tintAmbientRef.current.intensity = mix * THREE.MathUtils.lerp(0.22, 0.05, f)
     }
   })
 
   return (
     <group name="movie-screen-group">
-      {/* Screen surface stack inside recessed proscenium alcove */}
       <group position={[0, ROOM.screenCenterY, screenZ]}>
         {/* Matte-black shadow gap border */}
         <mesh position={[0, 0, -0.015]} receiveShadow={false} castShadow={false}>
@@ -541,20 +589,20 @@ export function MovieScreen() {
           <meshBasicMaterial color="#070609" />
         </mesh>
 
-        {/* Blank matte projection screen base */}
+        {/* Blank dark backing surface */}
         <mesh receiveShadow={false} castShadow={false}>
           <planeGeometry args={[ROOM.screenWidth, ROOM.screenHeight]} />
           <meshStandardMaterial
             ref={blankMatRef}
-            color="#E8E3DC"
-            emissive="#D9D3CA"
-            emissiveIntensity={0.42}
-            roughness={0.92}
-            metalness={0.0}
+            color="#0B0A0D"
+            emissive="#101014"
+            emissiveIntensity={0.0}
+            roughness={1}
+            metalness={0}
           />
         </mesh>
 
-        {/* Active live movie layer active immediately on frame 1 */}
+        {/* Active live video projection layer (cover-fit, toneMapped below Bloom threshold) */}
         <mesh position={[0, 0, 0.008]} receiveShadow={false} castShadow={false}>
           <planeGeometry args={[ROOM.screenWidth, ROOM.screenHeight]} />
           <meshStandardMaterial
@@ -562,9 +610,10 @@ export function MovieScreen() {
             color="#000000"
             emissive="#FFFFFF"
             emissiveMap={canvasTexture}
-            emissiveIntensity={0.96}
-            roughness={0.9}
-            metalness={0.0}
+            emissiveIntensity={0.84}
+            roughness={1}
+            metalness={0}
+            toneMapped
             transparent
             opacity={1}
             depthWrite={false}
@@ -572,24 +621,24 @@ export function MovieScreen() {
         </mesh>
       </group>
 
-      {/* Live non-shadow RGB screen bounce lights bathing burgundy headrests & armrests */}
+      {/* Real-time RGB screen bounce illumination across burgundy recliners */}
       <pointLight
         ref={primaryBounceRef}
         position={[0, ROOM.screenCenterY + 0.15, ROOM.screenZ + 1.8]}
-        color="#D99B58"
-        intensity={0}
+        color="#4B6B64"
+        intensity={5}
         distance={15}
         decay={1.4}
       />
       <pointLight
         ref={rearBounceRef}
         position={[0, ROOM.screenCenterY + 0.8, -0.5]}
-        color="#D99B58"
-        intensity={0}
+        color="#4B6B64"
+        intensity={1.5}
         distance={12}
         decay={1.6}
       />
-      <ambientLight ref={tintAmbientRef} color="#18202E" intensity={0} />
+      <ambientLight ref={tintAmbientRef} color="#1B222F" intensity={0.05} />
     </group>
   )
 }
