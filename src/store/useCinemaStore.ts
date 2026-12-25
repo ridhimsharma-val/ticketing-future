@@ -2,13 +2,11 @@ import { create } from 'zustand'
 import {
   CONVENIENCE_FEE_PER_SEAT,
   MAX_SELECTABLE_SEATS,
-  SEATS,
   SEAT_MAP,
   type HighlightedTier,
   type ViewMode,
 } from '../data/cinema'
 
-const INITIAL_BOOKED_SEAT_IDS = SEATS.filter((seat) => seat.booked).map((seat) => seat.id)
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 function createBookingReference(seatIds: string[]): string {
@@ -79,7 +77,7 @@ export const useCinemaStore = create<CinemaState>((set) => ({
   bookingSheetOpen: false,
   bookingConfirmed: false,
   bookingRef: null,
-  bookedSeatIds: INITIAL_BOOKED_SEAT_IDS,
+  bookedSeatIds: [],
   isTransitioningCamera: false,
 
   setHoveredSeat: (seatId) => set({ hoveredSeatId: seatId }),

@@ -180,21 +180,6 @@ export function getSeatSightlineNote(seat: SeatData): string {
   return isCenter ? 'Close Immersive View' : 'Front Corner View'
 }
 
-const INITIAL_BOOKED_IDS = new Set([
-  'A2',
-  'A3',
-  'B6',
-  'C4',
-  'D1',
-  'D2',
-  'E7',
-  'E8',
-  'F2',
-  'G6',
-  'H3',
-  'H4',
-])
-
 export const SEATS: SeatData[] = ROW_CONFIGS.flatMap((rowCfg) =>
   Array.from({ length: ROOM.seatCountPerRow }, (_, index) => {
     const col = index + 1
@@ -207,7 +192,7 @@ export const SEATS: SeatData[] = ROW_CONFIGS.flatMap((rowCfg) =>
       tier: rowCfg.tier,
       price: rowCfg.price,
       position: [Number(x.toFixed(4)), rowCfg.floorY, rowCfg.seatZ] as [number, number, number],
-      booked: INITIAL_BOOKED_IDS.has(id),
+      booked: false,
     }
   }),
 )
