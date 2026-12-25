@@ -5,14 +5,9 @@ import { ROOM, SCONCE_Z_POSITIONS, getSconceY } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { createSconceConeTexture } from '../../three/textures'
 
-const CONE_WIDTH = 1.9
-const CONE_HEIGHT = 2.05
-const CONE_OFFSET_Y = 0.165 + CONE_HEIGHT * 0.44 // ~1.067m from sconce center
-const RIM_LIGHT_INDEX_MAP = new Map<number, number>([
-  [0, 0],
-  [2, 1],
-  [4, 2],
-])
+const CONE_WIDTH = 2.35
+const CONE_HEIGHT = 3.1
+const CONE_OFFSET_Y = 0.22 + (0.5 - 0.09) * CONE_HEIGHT - 0.06 // ~1.431m
 
 export function WallSconces() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
@@ -21,10 +16,10 @@ export function WallSconces() {
   const lensMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#FFD08A',
-        emissive: '#FFD08A',
-        emissiveIntensity: 2.6,
-        roughness: 0.2,
+        color: '#FFE2B0',
+        emissive: '#FFE2B0',
+        emissiveIntensity: 3.2,
+        roughness: 0.18,
         toneMapped: false,
       }),
     [],
@@ -52,17 +47,17 @@ export function WallSconces() {
     const f = currentFactor.current
 
     if (lensMaterialRef.current) {
-      lensMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.42, 2.6, f)
+      lensMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.45, 3.2, f)
     }
 
-    const coneOpacity = THREE.MathUtils.lerp(0.16, 0.92, f)
+    const coneOpacity = THREE.MathUtils.lerp(0.18, 1.0, f)
     for (const mat of coneMaterialsRef.current) {
       if (mat) {
         mat.opacity = coneOpacity
       }
     }
 
-    const rimIntensity = THREE.MathUtils.lerp(0.14, 1.35, f)
+    const rimIntensity = THREE.MathUtils.lerp(0.45, 3.4, f)
     for (const light of rimLightsRef.current) {
       if (light) {
         light.intensity = rimIntensity
@@ -74,55 +69,61 @@ export function WallSconces() {
     <group name="wall-sconces">
       {([-1, 1] as const).map((side, sideIdx) => {
         const isLeft = side === -1
-        const fixtureX = side * (ROOM.halfWidth - 0.08) // ±4.92m
-        const backplateX = side * (ROOM.halfWidth - 0.015) // ±4.985m
-        const conePlaneX = side * (ROOM.halfWidth - 0.022) // ±4.978m
-        const rimLightX = side * (ROOM.halfWidth - 0.45) // ±4.55m
+        const fixtureX = side * (ROOM.halfWidth - 0.11) // ±4.89m
+        const backplateX = side * (ROOM.halfWidth - 0.018) // ±4.982m
+        const conePlaneX = side * (ROOM.halfWidth - 0.032) // ±4.968m
+        const rimLightX = side * (ROOM.halfWidth - 0.55) // ±4.45m
         const facingRotY = isLeft ? Math.PI * 0.5 : -Math.PI * 0.5
 
         return SCONCE_Z_POSITIONS.map((z, zIndex) => {
           const y = getSconceY(z)
           const upConeIndex = sideIdx * SCONCE_Z_POSITIONS.length * 2 + zIndex * 2
           const downConeIndex = upConeIndex + 1
-          const rimLocalIdx = RIM_LIGHT_INDEX_MAP.get(zIndex)
-          const currentRimIndex =
-            rimLocalIdx !== undefined ? sideIdx * RIM_LIGHT_INDEX_MAP.size + rimLocalIdx : -1
+          const lightIndex = sideIdx * SCONCE_Z_POSITIONS.length + zIndex
 
           return (
             <group key={`sconce-${side}-${z}`} name={`sconce-${isLeft ? 'L' : 'R'}-${zIndex + 1}`}>
               {/* Matte-black vertical mounting backplate flush against fluted wall */}
               <mesh position={[backplateX, y, z]} castShadow>
-                <boxGeometry args={[0.026, 0.42, 0.095]} />
-                <meshStandardMaterial color="#121115" metalness={0.55} roughness={0.5} />
+                <boxGeometry args={[0.03, 0.54, 0.12]} />
+                <meshStandardMaterial color="#18161C" metalness={0.58} roughness={0.46} />
               </mesh>
 
-              {/* Brushed antique-brass / dark-bronze cylindrical sconce body */}
+              {/* Bolder brushed bronze double-cone cylinder fixture (radius 0.085m, height 0.44m) */}
               <group position={[fixtureX, y, z]}>
                 <mesh castShadow>
-                  <cylinderGeometry args={[0.065, 0.065, 0.34, 24]} />
-                  <meshStandardMaterial color="#6D5338" metalness={0.78} roughness={0.34} />
+                  <cylinderGeometry args={[0.085, 0.085, 0.44, 28]} />
+                  <meshStandardMaterial color="#9A7A54" metalness={0.82} roughness={0.28} />
                 </mesh>
 
-                {/* Chamfered top and bottom brass trim rings */}
-                <mesh position={[0, 0.165, 0]}>
-                  <cylinderGeometry args={[0.069, 0.066, 0.018, 24]} />
-                  <meshStandardMaterial color="#B58E58" metalness={0.85} roughness={0.28} />
+                {/* Chamfered top and bottom antique-brass trim rings */}
+                <mesh position={[0, 0.214, 0]}>
+                  <cylinderGeometry args={[0.09, 0.086, 0.022, 28]} />
+                  <meshStandardMaterial color="#C8A26A" metalness={0.88} roughness={0.24} />
                 </mesh>
-                <mesh position={[0, -0.165, 0]}>
-                  <cylinderGeometry args={[0.066, 0.069, 0.018, 24]} />
-                  <meshStandardMaterial color="#B58E58" metalness={0.85} roughness={0.28} />
+                <mesh position={[0, -0.214, 0]}>
+                  <cylinderGeometry args={[0.086, 0.09, 0.022, 28]} />
+                  <meshStandardMaterial color="#C8A26A" metalness={0.88} roughness={0.24} />
                 </mesh>
 
-                {/* Top & bottom inset glowing tungsten lens discs */}
-                <mesh position={[0, 0.172, 0]} rotation={[-Math.PI * 0.5, 0, 0]} material={lensMaterial}>
-                  <circleGeometry args={[0.056, 20]} />
+                {/* Top & bottom crisp glowing tungsten lens discs */}
+                <mesh
+                  position={[0, 0.226, 0]}
+                  rotation={[-Math.PI * 0.5, 0, 0]}
+                  material={lensMaterial}
+                >
+                  <circleGeometry args={[0.074, 24]} />
                 </mesh>
-                <mesh position={[0, -0.172, 0]} rotation={[Math.PI * 0.5, 0, 0]} material={lensMaterial}>
-                  <circleGeometry args={[0.056, 20]} />
+                <mesh
+                  position={[0, -0.226, 0]}
+                  rotation={[Math.PI * 0.5, 0, 0]}
+                  material={lensMaterial}
+                >
+                  <circleGeometry args={[0.074, 24]} />
                 </mesh>
               </group>
 
-              {/* Crisp Double-Cone Up/Down Tungsten Light Washes */}
+              {/* Wide Architectural Hourglass Double-Cone Tungsten Light Washes */}
               <group position={[conePlaneX, y, z]} rotation={[0, facingRotY, 0]}>
                 {/* Upward V-cone */}
                 <mesh position={[0, CONE_OFFSET_Y, 0]}>
@@ -133,7 +134,7 @@ export function WallSconces() {
                     }}
                     map={coneTex}
                     transparent
-                    opacity={0.92}
+                    opacity={1.0}
                     blending={THREE.AdditiveBlending}
                     depthWrite={false}
                     toneMapped={false}
@@ -150,7 +151,7 @@ export function WallSconces() {
                     }}
                     map={coneTex}
                     transparent
-                    opacity={0.92}
+                    opacity={1.0}
                     blending={THREE.AdditiveBlending}
                     depthWrite={false}
                     toneMapped={false}
@@ -159,19 +160,17 @@ export function WallSconces() {
                 </mesh>
               </group>
 
-              {/* Pooled warm non-shadow PointLight rim accent */}
-              {currentRimIndex >= 0 && (
-                <pointLight
-                  ref={(el) => {
-                    rimLightsRef.current[currentRimIndex] = el
-                  }}
-                  position={[rimLightX, y, z]}
-                  color="#FFC57A"
-                  intensity={1.35}
-                  distance={6.5}
-                  decay={2}
-                />
-              )}
+              {/* Physical candela tungsten wall fill */}
+              <pointLight
+                ref={(el) => {
+                  rimLightsRef.current[lightIndex] = el
+                }}
+                position={[rimLightX, y, z]}
+                color="#FFBC70"
+                intensity={3.4}
+                distance={7.5}
+                decay={1.8}
+              />
             </group>
           )
         })

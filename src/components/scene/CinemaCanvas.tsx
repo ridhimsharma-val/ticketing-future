@@ -12,10 +12,11 @@ import { WallSconces } from './WallSconces'
 function BaseRoomLighting() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
   const hemiRef = useRef<THREE.HemisphereLight>(null)
+  const bounceRef = useRef<THREE.DirectionalLight>(null)
   const keyRef = useRef<THREE.DirectionalLight>(null)
   const factorRef = useRef(lightsDimmed ? 0 : 1)
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const target = lightsDimmed ? 0 : 1
     factorRef.current = THREE.MathUtils.lerp(
       factorRef.current,
@@ -25,34 +26,47 @@ function BaseRoomLighting() {
     const f = factorRef.current
 
     if (hemiRef.current) {
-      hemiRef.current.intensity = THREE.MathUtils.lerp(0.1, 0.42, f)
+      hemiRef.current.intensity = THREE.MathUtils.lerp(0.08, 0.36, f)
+    }
+    if (bounceRef.current) {
+      bounceRef.current.intensity = THREE.MathUtils.lerp(0.02, 0.16, f)
     }
     if (keyRef.current) {
-      keyRef.current.intensity = THREE.MathUtils.lerp(0.06, 0.55, f)
+      keyRef.current.intensity = THREE.MathUtils.lerp(0.02, 0.24, f)
     }
+    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.08, 0.34, f)
   })
 
   return (
     <>
       <hemisphereLight
         ref={hemiRef}
-        args={['#FFF0D8', '#1B1720', 0.42]}
+        args={['#FFEAD2', '#1C171E', 0.36]}
       />
+      {/* Subtle warm-neutral interior bounce fill so zero surfaces crush to pure black */}
+      <directionalLight
+        ref={bounceRef}
+        position={[0, 4.0, 8.0]}
+        intensity={0.16}
+        color="#FFF1DC"
+        castShadow={false}
+      />
+      {/* Architectural key shadow light scoped to risers & aisles */}
       <directionalLight
         ref={keyRef}
-        position={[2.2, 5.8, 3.2]}
-        intensity={0.55}
+        position={[2.4, 5.9, 3.6]}
+        intensity={0.24}
         color="#FFE3BA"
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-radius={3}
-        shadow-bias={-0.0004}
+        shadow-bias={-0.0005}
         shadow-camera-near={0.5}
-        shadow-camera-far={24}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={8}
-        shadow-camera-bottom={-8}
+        shadow-camera-far={20}
+        shadow-camera-left={-6.5}
+        shadow-camera-right={6.5}
+        shadow-camera-top={7.5}
+        shadow-camera-bottom={-6.5}
       />
     </>
   )
@@ -64,11 +78,11 @@ export function CinemaCanvas() {
       <Canvas
         shadows="percentage"
         dpr={[1, 1.75]}
-        camera={{ position: [-3.4, 5.2, 8.6], fov: 48, near: 0.1, far: 100 }}
+        camera={{ position: [-3.4, 5.15, 8.75], fov: 54, near: 0.1, far: 100 }}
         gl={{
           antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.15,
           powerPreference: 'high-performance',
         }}
         onCreated={({ gl }) => {
@@ -77,42 +91,51 @@ export function CinemaCanvas() {
         }}
       >
         <color attach="background" args={['#070709']} />
-        <fog attach="fog" args={['#070709', 18, 38]} />
+        <fog attach="fog" args={['#070709', 20, 40]} />
 
-        <Environment resolution={256} frames={1} environmentIntensity={0.35}>
-          {/* Warm ceiling bounce panel */}
+        <Environment resolution={256} frames={1} environmentIntensity={0.34}>
+          {/* Large warm-ivory ceiling bounce panel */}
           <Lightformer
             form="rect"
-            intensity={1.4}
-            color="#FFE2B3"
-            position={[0, 5.8, 1.0]}
+            intensity={2.2}
+            color="#FFEAD0"
+            position={[0, 5.9, 1.0]}
             rotation={[Math.PI * 0.5, 0, 0]}
-            scale={[8, 14, 1]}
+            scale={[9, 16, 1]}
           />
-          {/* Subtle screen wall fill */}
+          {/* Left & right warm sconce wall bounce panels */}
           <Lightformer
             form="rect"
-            intensity={0.9}
-            color="#D8DDF0"
+            intensity={1.5}
+            color="#FFBA6C"
+            position={[-4.8, 3.2, 1.5]}
+            rotation={[0, Math.PI * 0.5, 0]}
+            scale={[15, 4.0, 1]}
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.5}
+            color="#FFBA6C"
+            position={[4.8, 3.2, 1.5]}
+            rotation={[0, -Math.PI * 0.5, 0]}
+            scale={[15, 4.0, 1]}
+          />
+          {/* Soft screen wall fill */}
+          <Lightformer
+            form="rect"
+            intensity={1.2}
+            color="#EAE3D8"
             position={[0, 2.85, -7.8]}
             scale={[7.4, 3.3, 1]}
           />
-          {/* Left & right warm sconce wall bounce */}
+          {/* Soft rear warm fill for metal edges */}
           <Lightformer
             form="rect"
-            intensity={0.75}
-            color="#E8A258"
-            position={[-4.8, 3.2, 1.5]}
-            rotation={[0, Math.PI * 0.5, 0]}
-            scale={[14, 3.5, 1]}
-          />
-          <Lightformer
-            form="rect"
-            intensity={0.75}
-            color="#E8A258"
-            position={[4.8, 3.2, 1.5]}
-            rotation={[0, -Math.PI * 0.5, 0]}
-            scale={[14, 3.5, 1]}
+            intensity={0.9}
+            color="#E8D2B8"
+            position={[0, 4.0, 9.2]}
+            rotation={[0, Math.PI, 0]}
+            scale={[8, 4, 1]}
           />
         </Environment>
 

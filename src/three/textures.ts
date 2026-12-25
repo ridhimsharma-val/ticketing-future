@@ -92,13 +92,16 @@ function buildFlutedCanvases() {
         profile = Math.sqrt(Math.max(0, 1 - centered * centered))
       }
 
-      const microNoise = (deterministicHash(x, y) - 0.5) * 3.5
-      const subtleFiber = Math.sin(y * 0.22 + x * 0.05) * 1.2
+      const microNoise = (deterministicHash(x, y) - 0.5) * 4.0
+      const subtleFiber = Math.sin(y * 0.22 + x * 0.05) * 1.4
 
-      // Albedo: #1B191E (27, 25, 30) in grooves up to #2A262D (42, 38, 45) on slat crowns
-      const r = Math.max(12, Math.min(255, Math.round(lerp(21, 43, profile) + microNoise + verticalGrain * 0.4)))
-      const g = Math.max(11, Math.min(255, Math.round(lerp(19, 39, profile) + microNoise + verticalGrain * 0.4)))
-      const b = Math.max(14, Math.min(255, Math.round(lerp(24, 46, profile) + microNoise + verticalGrain * 0.4)))
+      // Lifted dark-charcoal slats: #1C1A20 (28,26,32) grooves -> #36323B-#46404B (62,57,67 -> 70,64,75) peaks
+      const peakR = 62 + verticalGrain * 1.4
+      const peakG = 57 + verticalGrain * 1.3
+      const peakB = 67 + verticalGrain * 1.5
+      const r = Math.max(18, Math.min(255, Math.round(lerp(28, peakR, profile) + microNoise)))
+      const g = Math.max(16, Math.min(255, Math.round(lerp(26, peakG, profile) + microNoise)))
+      const b = Math.max(20, Math.min(255, Math.round(lerp(32, peakB, profile) + microNoise)))
 
       albedoImg.data[idx] = r
       albedoImg.data[idx + 1] = g
@@ -106,15 +109,15 @@ function buildFlutedCanvases() {
       albedoImg.data[idx + 3] = 255
 
       // Bump: crisp half-cylinder profile
-      const bumpVal = Math.max(0, Math.min(255, Math.round(profile * 246 + subtleFiber)))
+      const bumpVal = Math.max(0, Math.min(255, Math.round(profile * 248 + subtleFiber)))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Roughness: slat crowns ~0.68 (173), recessed grooves ~0.92 (235)
-      const roughVal = Math.round(lerp(0.92, 0.68, profile) * 255 + microNoise * 0.8)
-      const clampedRough = Math.max(150, Math.min(248, roughVal))
+      // Roughness: slat crowns ~0.64 (163), recessed grooves ~0.88 (224)
+      const roughVal = Math.round(lerp(0.88, 0.64, profile) * 255 + microNoise * 0.7)
+      const clampedRough = Math.max(145, Math.min(242, roughVal))
       roughImg.data[idx] = clampedRough
       roughImg.data[idx + 1] = clampedRough
       roughImg.data[idx + 2] = clampedRough
@@ -135,8 +138,8 @@ function buildFlutedCanvases() {
 }
 
 /**
- * Dark charcoal fluted acoustic wood/felt slat textures.
- * Each tile has 16 vertical flutes; repeatX controls horizontal tiling so flute width stays uniform (~0.09m).
+ * Mid-dark charcoal fluted acoustic wood/felt slat textures.
+ * Each tile has 16 vertical flutes; repeatX keeps flute width uniform (~0.09m).
  */
 export function createFlutedWallTextures(repeatX = 12, repeatY = 1): PBRTextureSet {
   const key = `${repeatX.toFixed(2)}x${repeatY.toFixed(2)}`
@@ -154,7 +157,7 @@ export function createFlutedWallTextures(repeatX = 12, repeatY = 1): PBRTextureS
 }
 
 /**
- * Fine dark espresso-charcoal woven luxury carpet textures (#171417 to #201B1F).
+ * Luxury woven espresso-charcoal carpet tread textures (#322B31 to #3F363D).
  */
 export function createCarpetRiserTextures(repeatX = 6, repeatY = 2): PBRTextureSet {
   if (carpetCache && carpetCache.map.repeat.x === repeatX && carpetCache.map.repeat.y === repeatY) {
@@ -188,21 +191,21 @@ export function createCarpetRiserTextures(repeatX = 6, repeatY = 2): PBRTextureS
       const weave = (weaveX * 0.55 + weaveY * 0.45) * 0.5
       const fiber = deterministicHash(x, y)
 
-      const t = Math.max(0, Math.min(1, weave * 0.5 + fiber * 0.5))
-      // #171417 (23, 20, 23) to #201B1F (32, 27, 31)
-      albedoImg.data[idx] = Math.round(lerp(22, 33, t))
-      albedoImg.data[idx + 1] = Math.round(lerp(19, 28, t))
-      albedoImg.data[idx + 2] = Math.round(lerp(22, 32, t))
+      const t = Math.max(0, Math.min(1, weave * 0.52 + fiber * 0.48))
+      // #322B31 (50, 43, 49) to #3F363D (63, 54, 61)
+      albedoImg.data[idx] = Math.round(lerp(50, 63, t))
+      albedoImg.data[idx + 1] = Math.round(lerp(43, 54, t))
+      albedoImg.data[idx + 2] = Math.round(lerp(49, 61, t))
       albedoImg.data[idx + 3] = 255
 
-      const bumpVal = Math.round(lerp(95, 195, t))
+      const bumpVal = Math.round(lerp(90, 200, t))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // High matte roughness ~0.88 - 0.96
-      const roughVal = Math.round(lerp(0.88, 0.96, 1 - weave * 0.6) * 255)
+      // Matte carpet roughness ~0.85 - 0.94
+      const roughVal = Math.round(lerp(0.85, 0.94, 1 - weave * 0.55) * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
       roughImg.data[idx + 2] = roughVal
@@ -226,7 +229,7 @@ export function createCarpetRiserTextures(repeatX = 6, repeatY = 2): PBRTextureS
 }
 
 /**
- * Dark matte slate-concrete stair tread texture (#212024 - #2B292E) with subtle aggregate speckle.
+ * Matte slate-concrete aisle stair tread texture (#3E3B44 - #4C4853, roughness ~0.72).
  */
 export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTextureSet {
   if (aisleStoneCache) return aisleStoneCache
@@ -255,22 +258,22 @@ export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTexture
       const idx = (y * size + x) * 4
       const fine = deterministicHash(x * 1.1, y * 1.1)
       const coarse = deterministicHash(Math.floor(x / 4), Math.floor(y / 4))
-      const speckle = fine > 0.94 ? 0.85 : fine < 0.05 ? 0.15 : coarse * 0.55 + fine * 0.45
+      const speckle = fine > 0.94 ? 0.88 : fine < 0.05 ? 0.14 : coarse * 0.55 + fine * 0.45
 
-      // #212024 (33, 32, 36) to #2B292E (43, 41, 46)
-      albedoImg.data[idx] = Math.round(lerp(33, 44, speckle))
-      albedoImg.data[idx + 1] = Math.round(lerp(32, 42, speckle))
-      albedoImg.data[idx + 2] = Math.round(lerp(36, 47, speckle))
+      // #3E3B44 (62, 59, 68) to #4C4853 (76, 72, 83)
+      albedoImg.data[idx] = Math.round(lerp(62, 76, speckle))
+      albedoImg.data[idx + 1] = Math.round(lerp(59, 72, speckle))
+      albedoImg.data[idx + 2] = Math.round(lerp(68, 83, speckle))
       albedoImg.data[idx + 3] = 255
 
-      const bumpVal = Math.round(lerp(110, 175, speckle))
+      const bumpVal = Math.round(lerp(105, 180, speckle))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Matte stone roughness ~0.75 - 0.88
-      const roughVal = Math.round(lerp(0.75, 0.88, 1 - speckle * 0.5) * 255)
+      // Matte slate roughness centered ~0.72 (0.68 - 0.78)
+      const roughVal = Math.round(lerp(0.68, 0.78, 1 - speckle * 0.5) * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
       roughImg.data[idx + 2] = roughVal
@@ -291,8 +294,8 @@ export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTexture
 }
 
 /**
- * 512x512 soft-feathered tungsten V-cone light wash pointing upward.
- * Rotate plane Z by Math.PI to orient downward without flipping face winding.
+ * 512x512 wide, lush architectural tungsten V-cone wash (~60 deg spread) pointing upward.
+ * Aspect-matched to 2.35m x 3.1m plane so cone geometry stays optically accurate with zero box edges.
  */
 export function createSconceConeTexture(): THREE.CanvasTexture {
   if (sconceConeCache) return sconceConeCache
@@ -304,20 +307,22 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   const img = ctx.createImageData(size, size)
 
-  const apexY = 0.94
-  const halfAngleRad = (26 * Math.PI) / 180 // ~52 deg included cone
+  const planeWidth = 2.35
+  const planeHeight = 3.1
+  const apexY = 0.91 // near bottom edge (leaves room for soft collar halo)
+  const halfAngleRad = (30 * Math.PI) / 180 // 60 deg full architectural flare
   const tanHalf = Math.tan(halfAngleRad)
 
   for (let py = 0; py < size; py++) {
     const ny = py / (size - 1) // 0 top, 1 bottom
-    const dy = apexY - ny // > 0 above apex
+    const dyWorld = (apexY - ny) * planeHeight // meters upward from sconce opening
 
     for (let px = 0; px < size; px++) {
       const nx = px / (size - 1)
-      const dx = Math.abs(nx - 0.5)
+      const dxWorld = Math.abs(nx - 0.5) * planeWidth // meters from centerline
       const idx = (py * size + px) * 4
 
-      if (dy < -0.025) {
+      if (dyWorld < -0.26) {
         img.data[idx] = 0
         img.data[idx + 1] = 0
         img.data[idx + 2] = 0
@@ -325,29 +330,42 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
         continue
       }
 
-      const clampedDy = Math.max(0, dy)
-      // Base aperture near sconce rim (~0.036) expanding at 26 deg half-angle
-      const coneHalfWidth = 0.034 + clampedDy * tanHalf
-      const radialNorm = dx / coneHalfWidth
+      const clampedDy = Math.max(0, dyWorld)
+      const coneHalfWidth = 0.085 + clampedDy * tanHalf
+      const radialNorm = dxWorld / coneHalfWidth
 
-      // Crisp beam core with feathered edge
-      const angularMask = 1 - smoothstep(0.56, 1.04, radialNorm)
-      // Soft apex origin blend right above the sconce cap
-      const bottomMask = smoothstep(-0.018, 0.045, dy)
-      // Natural quadratic vertical falloff reaching 0 well before top border
-      const distNorm = Math.min(1, clampedDy / 0.88)
-      const verticalFalloff = Math.pow(1 - distNorm, 2.25)
-      // Extra margin guard so outer canvas edges are strictly 0
-      const borderGuardX = 1 - smoothstep(0.41, 0.49, dx)
-      const borderGuardY = smoothstep(0.03, 0.14, ny)
+      // Lush wide core with feathered outer edge
+      const coreMask = 1 - smoothstep(0.46, 1.04, radialNorm)
+      // Subtle extra outer scatter around the cone shoulders for richness
+      const outerWash = (1 - smoothstep(0.0, 1.38, radialNorm)) * 0.24
 
-      const intensity = angularMask * bottomMask * verticalFalloff * borderGuardX * borderGuardY
+      // Soft aperture start right at the brass sconce collar
+      const collarMask = smoothstep(-0.14, 0.08, dyWorld)
 
-      // Color gradient: bright #FFE2B0 (255, 226, 176) at apex -> warm #E08A38 (224, 138, 56) outward
-      const colorShift = smoothstep(0.0, 0.58, clampedDy)
-      const r = lerp(255, 224, colorShift)
-      const g = lerp(226, 138, colorShift)
-      const b = lerp(176, 56, colorShift)
+      // Smooth radial quadratic falloff reaching 0 comfortably before top edge (2.82m available)
+      const dist = Math.hypot(dxWorld * 0.62, clampedDy)
+      const distNorm = Math.min(1, dist / 2.48)
+      const verticalFalloff = Math.pow(1 - distNorm, 2.05)
+
+      // Strict border guards so zero rectangular edges ever appear
+      const borderGuardX = 1 - smoothstep(planeWidth * 0.36, planeWidth * 0.49, dxWorld)
+      const borderGuardY = smoothstep(0.03, 0.16, ny)
+
+      const mainBeam = coreMask * collarMask * verticalFalloff
+      const softHalo = outerWash * collarMask * Math.pow(1 - Math.min(1, dist / 2.15), 2.3)
+
+      // Warm contact glow hugging the brass cap opening
+      const capGlow =
+        Math.exp(-(dxWorld * dxWorld) / 0.06 - (dyWorld * dyWorld) / 0.09) * 0.58
+
+      const intensity = Math.min(1, (mainBeam * 1.15 + softHalo + capGlow) * borderGuardX * borderGuardY)
+
+      // Rich tungsten color shift: #FFF1D2 (255,241,210) -> #FFB85C (255,184,92) -> #C96E24 (201,110,36)
+      const tMid = smoothstep(0.0, 0.72, clampedDy)
+      const tFar = smoothstep(0.55, 2.0, clampedDy)
+      const r = lerp(lerp(255, 255, tMid), 201, tFar)
+      const g = lerp(lerp(241, 184, tMid), 110, tFar)
+      const b = lerp(lerp(210, 92, tMid), 36, tFar)
 
       img.data[idx] = Math.round(r * intensity)
       img.data[idx + 1] = Math.round(g * intensity)
@@ -384,14 +402,14 @@ export function createDownlightHaloTexture(): THREE.CanvasTexture {
   const gradient = ctx.createRadialGradient(
     size * 0.5,
     size * 0.5,
-    size * 0.04,
+    size * 0.03,
     size * 0.5,
     size * 0.5,
-    size * 0.48,
+    size * 0.49,
   )
-  gradient.addColorStop(0.0, 'rgba(255, 224, 173, 1.0)')
-  gradient.addColorStop(0.32, 'rgba(255, 198, 120, 0.55)')
-  gradient.addColorStop(0.7, 'rgba(224, 138, 56, 0.14)')
+  gradient.addColorStop(0.0, 'rgba(255, 232, 190, 1.0)')
+  gradient.addColorStop(0.28, 'rgba(255, 206, 134, 0.68)')
+  gradient.addColorStop(0.65, 'rgba(232, 150, 68, 0.22)')
   gradient.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)')
 
   ctx.fillStyle = gradient

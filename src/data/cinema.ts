@@ -154,13 +154,13 @@ export const ROW_CONFIGS: readonly RowConfig[] = [
   },
 ] as const
 
-export const SCONCE_Z_POSITIONS = [-4.2, -1.2, 1.8, 4.8, 7.8] as const
+export const SCONCE_Z_POSITIONS = [-4.4, -1.6, 1.2, 4.0, 6.8] as const
 
 export function getSconceY(z: number): number {
-  const zMin = -4.2
-  const zMax = 7.8
-  const yMin = 2.55
-  const yMax = 4.25
+  const zMin = -4.4
+  const zMax = 6.8
+  const yMin = 2.52
+  const yMax = 4.18
   const t = (z - zMin) / (zMax - zMin)
   return yMin + t * (yMax - yMin)
 }
