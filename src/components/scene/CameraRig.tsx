@@ -377,6 +377,13 @@ export function CameraRig() {
         fov: perspCam.fov,
       }
 
+      const syncCamera = () => {
+        perspCam.position.set(proxy.px, proxy.py, proxy.pz)
+        perspCam.fov = proxy.fov
+        perspCam.updateProjectionMatrix()
+        perspCam.lookAt(proxy.tx, proxy.ty, proxy.tz)
+      }
+
       const tl = gsap.timeline({
         onComplete: () => {
           timelineRef.current = null
@@ -391,23 +398,58 @@ export function CameraRig() {
         },
       })
 
-      tl.to(proxy, {
-        px: dest.pos.x,
-        py: dest.pos.y,
-        pz: dest.pos.z,
-        tx: dest.target.x,
-        ty: dest.target.y,
-        tz: dest.target.z,
-        fov: dest.fov,
-        duration: 1.3,
-        ease: 'power3.inOut',
-        onUpdate: () => {
-          perspCam.position.set(proxy.px, proxy.py, proxy.pz)
-          perspCam.fov = proxy.fov
-          perspCam.updateProjectionMatrix()
-          perspCam.lookAt(proxy.tx, proxy.ty, proxy.tz)
-        },
-      })
+      const originSeat = prevSeatId ? SEAT_MAP[prevSeatId] : null
+      if (originSeat) {
+        const [sx, floorY, sz] = originSeat.position
+        const sideSign = sx >= 0 ? -1 : 1
+        const liftPos = new THREE.Vector3(
+          THREE.MathUtils.clamp(sx + sideSign * 0.45, -4.6, 4.6),
+          THREE.MathUtils.clamp(floorY + 2.35, 1.0, 5.7),
+          THREE.MathUtils.clamp(sz - 1.55, -6.8, 8.9),
+        )
+        const liftTarget = new THREE.Vector3(sx, floorY + 0.72, sz)
+
+        // Beat 1: lift smoothly UP above headrests so exit never slices cushions
+        tl.to(proxy, {
+          px: liftPos.x,
+          py: liftPos.y,
+          pz: liftPos.z,
+          tx: liftTarget.x,
+          ty: liftTarget.y,
+          tz: liftTarget.z,
+          fov: 52,
+          duration: 0.48,
+          ease: 'power2.out',
+          onUpdate: syncCamera,
+        })
+
+        // Beat 2: glide cleanly to saved overview pose
+        tl.to(proxy, {
+          px: dest.pos.x,
+          py: dest.pos.y,
+          pz: dest.pos.z,
+          tx: dest.target.x,
+          ty: dest.target.y,
+          tz: dest.target.z,
+          fov: dest.fov,
+          duration: 0.87,
+          ease: 'power3.inOut',
+          onUpdate: syncCamera,
+        })
+      } else {
+        tl.to(proxy, {
+          px: dest.pos.x,
+          py: dest.pos.y,
+          pz: dest.pos.z,
+          tx: dest.target.x,
+          ty: dest.target.y,
+          tz: dest.target.z,
+          fov: dest.fov,
+          duration: 1.35,
+          ease: 'power3.inOut',
+          onUpdate: syncCamera,
+        })
+      }
 
       timelineRef.current = tl
     }

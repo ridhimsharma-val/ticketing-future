@@ -1,5 +1,5 @@
 import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, Lightbulb } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Lightbulb, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { BookingSheet } from './components/hud/BookingSheet'
 import { BottomControlBar } from './components/hud/BottomControlBar'
 import { SeatPopover } from './components/hud/SeatPopover'
@@ -167,23 +167,60 @@ function TempSeatTestBar() {
   )
 }
 
-function TempLightsToggle() {
+function TempShowtimeControls() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
   const toggleLights = useCinemaStore((state) => state.toggleLights)
+  const moviePlaying = useCinemaStore((state) => state.moviePlaying)
+  const toggleMovie = useCinemaStore((state) => state.toggleMovie)
+  const videoMuted = useCinemaStore((state) => state.videoMuted)
+  const toggleMute = useCinemaStore((state) => state.toggleMute)
 
   return (
-    <button
-      type="button"
-      onClick={toggleLights}
-      className="fixed right-6 bottom-6 z-20 flex items-center gap-2 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-4 py-2 text-xs font-medium text-[var(--ink-primary)] backdrop-blur-xl transition-colors hover:border-[var(--accent-amber)]/60"
-    >
-      <Lightbulb
-        className={`h-3.5 w-3.5 ${
-          lightsDimmed ? 'text-[var(--ink-muted)]' : 'text-[var(--accent-amber)]'
+    <div className="fixed right-6 bottom-6 z-20 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={toggleMute}
+        aria-label={videoMuted ? 'Unmute trailer' : 'Mute trailer'}
+        title={videoMuted ? 'Unmute trailer audio (for /videos/trailer.mp4)' : 'Mute trailer audio'}
+        className="flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--ink-primary)] backdrop-blur-xl transition-colors hover:border-[var(--accent-amber)]/60"
+      >
+        {videoMuted ? (
+          <VolumeX className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+        ) : (
+          <Volume2 className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={toggleMovie}
+        className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium backdrop-blur-xl transition-colors ${
+          moviePlaying
+            ? 'border-[var(--accent-amber)]/60 bg-[#D96A10]/25 text-[#FFB84D]'
+            : 'border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--ink-primary)] hover:border-[var(--accent-amber)]/60'
         }`}
-      />
-      <span>Lights: {lightsDimmed ? 'Dimmed' : 'On'}</span>
-    </button>
+      >
+        {moviePlaying ? (
+          <Pause className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+        ) : (
+          <Play className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+        )}
+        <span>{moviePlaying ? 'Pause' : 'Play Movie'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={toggleLights}
+        className="flex items-center gap-2 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-4 py-2 text-xs font-medium text-[var(--ink-primary)] backdrop-blur-xl transition-colors hover:border-[var(--accent-amber)]/60"
+      >
+        <Lightbulb
+          className={`h-3.5 w-3.5 ${
+            lightsDimmed ? 'text-[var(--ink-muted)]' : 'text-[var(--accent-amber)]'
+          }`}
+        />
+        <span>Lights: {lightsDimmed ? 'Dimmed' : 'On'}</span>
+      </button>
+    </div>
   )
 }
 
@@ -199,7 +236,7 @@ export function App() {
       <BottomControlBar />
       <BookingSheet />
       <TempSeatTestBar />
-      <TempLightsToggle />
+      <TempShowtimeControls />
     </main>
   )
 }

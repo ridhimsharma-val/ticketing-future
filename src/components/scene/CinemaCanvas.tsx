@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { AuditoriumShell } from './AuditoriumShell'
 import { CameraRig } from './CameraRig'
@@ -82,7 +83,7 @@ export function CinemaCanvas() {
         gl={{
           antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.15,
+          toneMappingExposure: 1.18,
           powerPreference: 'high-performance',
         }}
         onCreated={({ gl }) => {
@@ -145,6 +146,17 @@ export function CinemaCanvas() {
         <SeatingGrid />
         <MovieScreen />
         <CameraRig />
+
+        <EffectComposer multisampling={0} enableNormalPass={false}>
+          <Bloom
+            mipmapBlur
+            luminanceThreshold={1.12}
+            luminanceSmoothing={0.32}
+            intensity={0.28}
+            radius={0.62}
+          />
+          <Vignette eskil={false} offset={0.28} darkness={0.42} />
+        </EffectComposer>
       </Canvas>
     </div>
   )

@@ -9,17 +9,17 @@ import { createLeatherTextures } from '../../three/textures'
 const COL_IDLE = new THREE.Color('#6A1E25')
 const EMI_IDLE = new THREE.Color('#1E060A')
 
-const COL_HOVER = new THREE.Color('#B44416')
-const EMI_HOVER = new THREE.Color('#D95D14')
+const COL_HOVER = new THREE.Color('#A83E14')
+const EMI_HOVER = new THREE.Color('#C24E10')
 
-const COL_SELECTED = new THREE.Color('#D96A10')
-const EMI_SELECTED = new THREE.Color('#C84B08')
+const COL_SELECTED = new THREE.Color('#BF520E')
+const EMI_SELECTED = new THREE.Color('#A83B04')
 
 const COL_BOOKED = new THREE.Color('#39343E')
 const EMI_NONE = new THREE.Color('#000000')
 
-const COL_TIER_BOOST = new THREE.Color('#9A343B')
-const EMI_TIER_BOOST = new THREE.Color('#D9754E')
+const COL_TIER_BOOST = new THREE.Color('#8E2E36')
+const EMI_TIER_BOOST = new THREE.Color('#B85538')
 
 const COL_TIER_DIM = new THREE.Color('#321418')
 const EMI_TIER_DIM = new THREE.Color('#080204')
@@ -44,7 +44,6 @@ interface SharedSeatGeometries {
   rearShell: RoundedBoxGeometry
   rearKickpanel: RoundedBoxGeometry
   rearTrim: THREE.BoxGeometry
-  seatPlaque: THREE.BoxGeometry
 }
 
 interface SharedSeatMaterials {
@@ -87,8 +86,6 @@ function getSharedSeatGeometries(): SharedSeatGeometries {
     rearShell: new RoundedBoxGeometry(0.56, 0.7, 0.085, 3, 0.036),
     rearKickpanel: new RoundedBoxGeometry(0.49, 0.36, 0.03, 2, 0.012),
     rearTrim: new THREE.BoxGeometry(0.48, 0.012, 0.012),
-    // Subtle matte dark-bronze flush rear plaque
-    seatPlaque: new THREE.BoxGeometry(0.15, 0.024, 0.005),
   }
   return cachedGeoms
 }
@@ -234,26 +231,26 @@ function ReclinerSeatComponent({
     } else if (isSelected || isActive) {
       targetColor = COL_SELECTED
       targetEmissive = EMI_SELECTED
-      targetEmissiveIntensity = lightsDimmed ? 0.34 : 0.3
-      targetRoughness = 0.78
-      targetClearcoat = 0.26
+      targetEmissiveIntensity = lightsDimmed ? 0.3 : 0.24
+      targetRoughness = 0.8
+      targetClearcoat = 0.24
     } else if (isHovered) {
       targetColor = COL_HOVER
       targetEmissive = EMI_HOVER
-      targetEmissiveIntensity = 0.24
-      targetRoughness = 0.8
-      targetClearcoat = 0.25
+      targetEmissiveIntensity = 0.2
+      targetRoughness = 0.82
+      targetClearcoat = 0.24
     } else if (highlightedTier !== 'all') {
       if (seat.tier === highlightedTier) {
         targetColor = COL_TIER_BOOST
         targetEmissive = EMI_TIER_BOOST
-        targetEmissiveIntensity = lightsDimmed ? 0.12 : 0.16
-        targetRoughness = 0.82
-        targetClearcoat = 0.24
+        targetEmissiveIntensity = lightsDimmed ? 0.06 : 0.08
+        targetRoughness = 0.84
+        targetClearcoat = 0.22
       } else {
         targetColor = COL_TIER_DIM
         targetEmissive = EMI_TIER_DIM
-        targetEmissiveIntensity = 0.02
+        targetEmissiveIntensity = 0.01
         targetRoughness = 0.9
         targetClearcoat = 0.12
       }
@@ -445,12 +442,6 @@ function ReclinerSeatComponent({
           geometry={geoms.rearTrim}
           material={sharedMats.rearBronzeTrim}
           position={[0, 0.41, 0.132]}
-        />
-        {/* Subtle flush matte dark-bronze bar */}
-        <mesh
-          geometry={geoms.seatPlaque}
-          material={sharedMats.rearBronzeTrim}
-          position={[0, 0.565, 0.13]}
         />
       </group>
     </group>

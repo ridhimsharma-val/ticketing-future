@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { SEATS, SEAT_MAP } from '../../data/cinema'
@@ -24,13 +24,31 @@ export function SeatingGrid() {
 
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null)
   const accentLightRef = useRef<THREE.PointLight>(null)
+  const prevViewModeRef = useRef(viewMode)
+  const prevActiveSeatRef = useRef(activeSeatId)
+  const [exitingHiddenSeatId, setExitingHiddenSeatId] = useState<string | null>(null)
 
   useEffect(() => {
+    const prevMode = prevViewModeRef.current
+    const prevSeat = prevActiveSeatRef.current
+    prevViewModeRef.current = viewMode
+    prevActiveSeatRef.current = activeSeatId
+
     if (viewMode === 'seat') {
       document.body.style.cursor = 'auto'
       setHoveredSeat(null)
     }
-  }, [viewMode, setHoveredSeat])
+
+    // Keep backrest hidden for first 0.35s of exit so upward arc never slices pillow
+    if (prevMode === 'seat' && viewMode === 'overview' && prevSeat) {
+      setExitingHiddenSeatId(prevSeat)
+      const timer = window.setTimeout(() => {
+        setExitingHiddenSeatId(null)
+      }, 360)
+      return () => window.clearTimeout(timer)
+    }
+    return undefined
+  }, [viewMode, activeSeatId, setHoveredSeat])
 
   useEffect(() => {
     return () => {
@@ -104,7 +122,7 @@ export function SeatingGrid() {
     [toggleSelectSeat, setActiveSeat, enterSeatView],
   )
 
-  // Shared single movable amber accent PointLight (gentler so neighbors never bleach)
+  // Shared single movable amber accent PointLight lifted high & gentle so seats never bleach yellow
   useFrame((_, delta) => {
     const light = accentLightRef.current
     if (!light) return
@@ -114,17 +132,17 @@ export function SeatingGrid() {
 
     if (activeSeatId && selectedSeatIds.includes(activeSeatId)) {
       focusSeatId = activeSeatId
-      targetIntensity = viewMode === 'seat' ? 1.2 : 2.8
+      targetIntensity = lightsDimmed ? 0.9 : 1.4
     } else if (selectedSeatIds.length > 0) {
       focusSeatId = selectedSeatIds[selectedSeatIds.length - 1]
-      targetIntensity = viewMode === 'seat' ? 1.2 : 2.8
+      targetIntensity = lightsDimmed ? 0.9 : 1.4
     } else if (
       viewMode === 'overview' &&
       hoveredSeatId &&
       !bookedSeatIds.includes(hoveredSeatId)
     ) {
       focusSeatId = hoveredSeatId
-      targetIntensity = 1.8
+      targetIntensity = 1.0
     }
 
     const lerpRate = Math.min(1, delta * 8.0)
@@ -133,8 +151,8 @@ export function SeatingGrid() {
       if (targetSeat) {
         const [tx, ty, tz] = targetSeat.position
         light.position.x = THREE.MathUtils.lerp(light.position.x, tx, lerpRate)
-        light.position.y = THREE.MathUtils.lerp(light.position.y, ty + 1.05, lerpRate)
-        light.position.z = THREE.MathUtils.lerp(light.position.z, tz - 0.15, lerpRate)
+        light.position.y = THREE.MathUtils.lerp(light.position.y, ty + 1.55, lerpRate)
+        light.position.z = THREE.MathUtils.lerp(light.position.z, tz - 0.65, lerpRate)
       }
     }
 
@@ -147,9 +165,9 @@ export function SeatingGrid() {
         ref={accentLightRef}
         color="#FFA93A"
         intensity={0}
-        distance={3.6}
-        decay={1.8}
-        position={[0, 2.2, 3.0]}
+        distance={3.4}
+        decay={2}
+        position={[0, 2.5, 2.5]}
       />
 
       {SEATS.map((seat) => {
@@ -158,7 +176,8 @@ export function SeatingGrid() {
         const isActive = activeSeatId === seat.id && isSelected
         const isHovered = viewMode === 'overview' && hoveredSeatId === seat.id && !isBooked
         const hideBackForSeatedCamera =
-          viewMode === 'seat' && !isTransitioningCamera && activeSeatId === seat.id
+          (viewMode === 'seat' && !isTransitioningCamera && activeSeatId === seat.id) ||
+          exitingHiddenSeatId === seat.id
 
         return (
           <ReclinerSeat
