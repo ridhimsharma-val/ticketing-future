@@ -5,24 +5,24 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { HighlightedTier, SeatData } from '../../data/cinema'
 import { createLeatherTextures } from '../../three/textures'
 
-// Shared color constants (zero allocations in useFrame)
-const COL_IDLE = new THREE.Color('#6B2229')
-const EMI_IDLE = new THREE.Color('#1A0508')
+// Rich, saturated ACES-calibrated leather palettes (no lemon-yellow / peach blowout)
+const COL_IDLE = new THREE.Color('#6A1E25')
+const EMI_IDLE = new THREE.Color('#1E060A')
 
-const COL_HOVER = new THREE.Color('#9C3A28')
-const EMI_HOVER = new THREE.Color('#D46B1E')
+const COL_HOVER = new THREE.Color('#B44416')
+const EMI_HOVER = new THREE.Color('#D95D14')
 
-const COL_SELECTED = new THREE.Color('#F5A623')
-const EMI_SELECTED = new THREE.Color('#FF951A')
+const COL_SELECTED = new THREE.Color('#D96A10')
+const EMI_SELECTED = new THREE.Color('#C84B08')
 
-const COL_BOOKED = new THREE.Color('#2E2A30')
+const COL_BOOKED = new THREE.Color('#39343E')
 const EMI_NONE = new THREE.Color('#000000')
 
-const COL_TIER_BOOST = new THREE.Color('#9E4246')
-const EMI_TIER_BOOST = new THREE.Color('#F0A97A')
+const COL_TIER_BOOST = new THREE.Color('#9A343B')
+const EMI_TIER_BOOST = new THREE.Color('#D9754E')
 
-const COL_TIER_DIM = new THREE.Color('#3A161A')
-const EMI_TIER_DIM = new THREE.Color('#120406')
+const COL_TIER_DIM = new THREE.Color('#321418')
+const EMI_TIER_DIM = new THREE.Color('#080204')
 
 interface SharedSeatGeometries {
   plinth: THREE.BoxGeometry
@@ -53,6 +53,7 @@ interface SharedSeatMaterials {
   armrestPad: THREE.MeshPhysicalMaterial
   cupWell: THREE.MeshStandardMaterial
   brassTrim: THREE.MeshStandardMaterial
+  rearBronzeTrim: THREE.MeshStandardMaterial
   reclineBtn: THREE.MeshStandardMaterial
   seamDark: THREE.MeshStandardMaterial
   kickpanel: THREE.MeshStandardMaterial
@@ -69,22 +70,25 @@ function getSharedSeatGeometries(): SharedSeatGeometries {
     riserSkirt: new THREE.BoxGeometry(0.5, 0.25, 0.48),
     plinthTrim: new THREE.BoxGeometry(0.52, 0.018, 0.02),
     armrestBody: new RoundedBoxGeometry(0.17, 0.6, 0.72, 3, 0.028),
-    armrestPad: new RoundedBoxGeometry(0.155, 0.042, 0.42, 2, 0.018),
+    armrestPad: new RoundedBoxGeometry(0.155, 0.042, 0.42, 3, 0.018),
     cupWell: new THREE.CylinderGeometry(0.036, 0.033, 0.018, 20),
     cupRing: new THREE.TorusGeometry(0.04, 0.0055, 10, 24),
     reclineButton: new RoundedBoxGeometry(0.012, 0.028, 0.068, 2, 0.006),
-    seatPan: new RoundedBoxGeometry(0.54, 0.19, 0.56, 3, 0.055),
-    thighBolster: new RoundedBoxGeometry(0.53, 0.125, 0.16, 3, 0.052),
-    legRest: new RoundedBoxGeometry(0.52, 0.28, 0.11, 3, 0.042),
-    backSideLobe: new RoundedBoxGeometry(0.188, 0.52, 0.155, 3, 0.055),
-    backCenterLobe: new RoundedBoxGeometry(0.195, 0.52, 0.135, 3, 0.052),
-    backSeam: new THREE.BoxGeometry(0.014, 0.46, 0.02),
-    lumbarRoll: new RoundedBoxGeometry(0.52, 0.13, 0.15, 3, 0.05),
-    headrest: new RoundedBoxGeometry(0.52, 0.21, 0.165, 3, 0.068),
+    seatPan: new RoundedBoxGeometry(0.54, 0.195, 0.56, 4, 0.06),
+    thighBolster: new RoundedBoxGeometry(0.53, 0.13, 0.165, 4, 0.056),
+    legRest: new RoundedBoxGeometry(0.52, 0.28, 0.115, 3, 0.044),
+    // Plumper, deeper 3-channel tufted backrest lobes
+    backSideLobe: new RoundedBoxGeometry(0.184, 0.52, 0.178, 4, 0.066),
+    backCenterLobe: new RoundedBoxGeometry(0.188, 0.52, 0.158, 4, 0.062),
+    backSeam: new THREE.BoxGeometry(0.018, 0.47, 0.026),
+    lumbarRoll: new RoundedBoxGeometry(0.52, 0.14, 0.172, 4, 0.058),
+    // Fuller forward-cradling rolled headrest pillow
+    headrest: new RoundedBoxGeometry(0.52, 0.22, 0.188, 4, 0.076),
     rearShell: new RoundedBoxGeometry(0.56, 0.7, 0.085, 3, 0.036),
     rearKickpanel: new RoundedBoxGeometry(0.49, 0.36, 0.03, 2, 0.012),
-    rearTrim: new THREE.BoxGeometry(0.48, 0.012, 0.016),
-    seatPlaque: new THREE.BoxGeometry(0.11, 0.032, 0.008),
+    rearTrim: new THREE.BoxGeometry(0.48, 0.012, 0.012),
+    // Subtle matte dark-bronze flush rear plaque
+    seatPlaque: new THREE.BoxGeometry(0.15, 0.024, 0.005),
   }
   return cachedGeoms
 }
@@ -124,14 +128,19 @@ function getSharedSeatMaterials(): SharedSeatMaterials {
       metalness: 0.85,
       roughness: 0.28,
     }),
+    rearBronzeTrim: new THREE.MeshStandardMaterial({
+      color: '#4A3B2C',
+      metalness: 0.45,
+      roughness: 0.55,
+    }),
     reclineBtn: new THREE.MeshStandardMaterial({
       color: '#8D8782',
       metalness: 0.86,
       roughness: 0.24,
     }),
     seamDark: new THREE.MeshStandardMaterial({
-      color: '#1B0E11',
-      roughness: 0.9,
+      color: '#15080A',
+      roughness: 0.92,
       metalness: 0.02,
     }),
     kickpanel: new THREE.MeshStandardMaterial({
@@ -151,10 +160,12 @@ export interface ReclinerSeatProps {
   isHovered: boolean
   highlightedTier: HighlightedTier
   lightsDimmed: boolean
+  hideBackForSeatedCamera?: boolean
   onPointerDown: (e: ThreeEvent<PointerEvent>) => void
   onPointerOver: (seatId: string, isBooked: boolean, e: ThreeEvent<PointerEvent>) => void
   onPointerOut: (seatId: string, e: ThreeEvent<PointerEvent>) => void
   onClick: (seatId: string, isBooked: boolean, e: ThreeEvent<MouseEvent>) => void
+  onDoubleClick: (seatId: string, isBooked: boolean, e: ThreeEvent<MouseEvent>) => void
 }
 
 function ReclinerSeatComponent({
@@ -165,10 +176,12 @@ function ReclinerSeatComponent({
   isHovered,
   highlightedTier,
   lightsDimmed,
+  hideBackForSeatedCamera = false,
   onPointerDown,
   onPointerOver,
   onPointerOut,
   onClick,
+  onDoubleClick,
 }: ReclinerSeatProps) {
   const geoms = useMemo(() => getSharedSeatGeometries(), [])
   const sharedMats = useMemo(() => getSharedSeatMaterials(), [])
@@ -177,14 +190,14 @@ function ReclinerSeatComponent({
   const leatherMat = useMemo(
     () =>
       new THREE.MeshPhysicalMaterial({
-        color: '#6B2229',
-        emissive: '#1A0508',
-        emissiveIntensity: 0.12,
+        color: '#6A1E25',
+        emissive: '#1E060A',
+        emissiveIntensity: 0.14,
         bumpMap: leatherTex.bumpMap,
-        bumpScale: 0.0085,
+        bumpScale: 0.009,
         roughnessMap: leatherTex.roughnessMap,
-        roughness: 0.85,
-        metalness: 0.03,
+        roughness: 0.86,
+        metalness: 0.02,
         clearcoat: 0.22,
         clearcoatRoughness: 0.44,
       }),
@@ -208,41 +221,41 @@ function ReclinerSeatComponent({
 
     let targetColor = COL_IDLE
     let targetEmissive = EMI_IDLE
-    let targetEmissiveIntensity = lightsDimmed ? 0.07 : 0.12
-    let targetRoughness = 0.85
+    let targetEmissiveIntensity = lightsDimmed ? 0.06 : 0.14
+    let targetRoughness = 0.86
     let targetClearcoat = 0.22
 
     if (isBooked) {
       targetColor = COL_BOOKED
       targetEmissive = EMI_NONE
       targetEmissiveIntensity = 0.0
-      targetRoughness = 0.92
-      targetClearcoat = 0.05
+      targetRoughness = 0.9
+      targetClearcoat = 0.06
     } else if (isSelected || isActive) {
       targetColor = COL_SELECTED
       targetEmissive = EMI_SELECTED
-      targetEmissiveIntensity = lightsDimmed ? 0.52 : 0.78
-      targetRoughness = 0.74
-      targetClearcoat = 0.3
+      targetEmissiveIntensity = lightsDimmed ? 0.34 : 0.3
+      targetRoughness = 0.78
+      targetClearcoat = 0.26
     } else if (isHovered) {
       targetColor = COL_HOVER
       targetEmissive = EMI_HOVER
-      targetEmissiveIntensity = lightsDimmed ? 0.26 : 0.38
-      targetRoughness = 0.78
-      targetClearcoat = 0.28
+      targetEmissiveIntensity = 0.24
+      targetRoughness = 0.8
+      targetClearcoat = 0.25
     } else if (highlightedTier !== 'all') {
       if (seat.tier === highlightedTier) {
         targetColor = COL_TIER_BOOST
         targetEmissive = EMI_TIER_BOOST
-        targetEmissiveIntensity = lightsDimmed ? 0.16 : 0.24
-        targetRoughness = 0.8
-        targetClearcoat = 0.26
+        targetEmissiveIntensity = lightsDimmed ? 0.12 : 0.16
+        targetRoughness = 0.82
+        targetClearcoat = 0.24
       } else {
         targetColor = COL_TIER_DIM
         targetEmissive = EMI_TIER_DIM
         targetEmissiveIntensity = 0.02
         targetRoughness = 0.9
-        targetClearcoat = 0.14
+        targetClearcoat = 0.12
       }
     }
 
@@ -267,6 +280,7 @@ function ReclinerSeatComponent({
       onPointerOver={(e) => onPointerOver(seat.id, isBooked, e)}
       onPointerOut={(e) => onPointerOut(seat.id, e)}
       onClick={(e) => onClick(seat.id, isBooked, e)}
+      onDoubleClick={(e) => onDoubleClick(seat.id, isBooked, e)}
     >
       {/* 1. Pedestal Base (flush to local y = 0) */}
       <mesh
@@ -283,7 +297,7 @@ function ReclinerSeatComponent({
       />
       <mesh
         geometry={geoms.plinthTrim}
-        material={sharedMats.brassTrim}
+        material={sharedMats.rearBronzeTrim}
         position={[0, 0.05, 0.305]}
       />
 
@@ -305,7 +319,6 @@ function ReclinerSeatComponent({
               position={[armX, 0.608, 0.12]}
               receiveShadow
             />
-            {/* Dual recessed circular cup holders on front deck */}
             {([-0.275, -0.155] as const).map((cupZ) => (
               <group key={`cup-${side}-${cupZ}`} position={[armX, 0.6, cupZ]}>
                 <mesh
@@ -357,19 +370,24 @@ function ReclinerSeatComponent({
       />
 
       {/* 4. Reclined 3-Channel Tufted Backrest, Rolled Headrest & Clean Rear Shell */}
-      <group position={[0, 0.42, 0.21]} rotation={[0.21, 0, 0]}>
+      {/* Hidden only for the currently occupied seat once settled in 360° POV */}
+      <group
+        position={[0, 0.42, 0.21]}
+        rotation={[0.21, 0, 0]}
+        visible={!hideBackForSeatedCamera}
+      >
         {/* Outer left & right plush bolster lobes */}
         <mesh
           geometry={geoms.backSideLobe}
           material={leatherMat}
-          position={[-0.18, 0.27, 0.005]}
+          position={[-0.184, 0.27, -0.008]}
           castShadow
           receiveShadow
         />
         <mesh
           geometry={geoms.backSideLobe}
           material={leatherMat}
-          position={[0.18, 0.27, 0.005]}
+          position={[0.184, 0.27, -0.008]}
           castShadow
           receiveShadow
         />
@@ -377,34 +395,34 @@ function ReclinerSeatComponent({
         <mesh
           geometry={geoms.backCenterLobe}
           material={leatherMat}
-          position={[0, 0.27, 0.022]}
+          position={[0, 0.27, 0.015]}
           receiveShadow
         />
-        {/* Stitched seam grooves separating quilted channels */}
+        {/* Wider recessed dark stitched seam grooves separating quilted channels */}
         <mesh
           geometry={geoms.backSeam}
           material={sharedMats.seamDark}
-          position={[-0.092, 0.27, -0.032]}
+          position={[-0.094, 0.27, -0.04]}
         />
         <mesh
           geometry={geoms.backSeam}
           material={sharedMats.seamDark}
-          position={[0.092, 0.27, -0.032]}
+          position={[0.094, 0.27, -0.04]}
         />
         {/* Lower lumbar tuck roll */}
         <mesh
           geometry={geoms.lumbarRoll}
           material={leatherMat}
-          position={[0, 0.06, -0.01]}
+          position={[0, 0.062, -0.022]}
           receiveShadow
         />
 
-        {/* Wide plush rolled headrest pillow tilted slightly forward toward -Z */}
+        {/* Fuller plush rolled headrest pillow tilted slightly forward toward -Z */}
         <mesh
           geometry={geoms.headrest}
           material={leatherMat}
-          position={[0, 0.625, -0.028]}
-          rotation={[-0.14, 0, 0]}
+          position={[0, 0.625, -0.036]}
+          rotation={[-0.16, 0, 0]}
           castShadow
           receiveShadow
         />
@@ -425,14 +443,14 @@ function ReclinerSeatComponent({
         />
         <mesh
           geometry={geoms.rearTrim}
-          material={sharedMats.brassTrim}
-          position={[0, 0.41, 0.134]}
+          material={sharedMats.rearBronzeTrim}
+          position={[0, 0.41, 0.132]}
         />
-        {/* Subtle brushed-bronze seat plaque accent near upper backrest rear edge */}
+        {/* Subtle flush matte dark-bronze bar */}
         <mesh
           geometry={geoms.seatPlaque}
-          material={sharedMats.brassTrim}
-          position={[0, 0.57, 0.134]}
+          material={sharedMats.rearBronzeTrim}
+          position={[0, 0.565, 0.13]}
         />
       </group>
     </group>

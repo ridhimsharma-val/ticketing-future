@@ -137,11 +137,11 @@ export function AuditoriumShell() {
   const stairLedMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#FFD08E',
-        emissive: '#FFAD4D',
-        emissiveIntensity: 2.8,
-        roughness: 0.25,
-        toneMapped: false,
+        color: '#FFB45C',
+        emissive: '#FFB45C',
+        emissiveIntensity: 2.5,
+        roughness: 0.3,
+        toneMapped: true,
       }),
     [],
   )
@@ -162,11 +162,11 @@ export function AuditoriumShell() {
   const crossLedMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#FFD08E',
+        color: '#FFB45C',
         emissive: '#FFAD4D',
-        emissiveIntensity: 3.2,
-        roughness: 0.25,
-        toneMapped: false,
+        emissiveIntensity: 2.6,
+        roughness: 0.28,
+        toneMapped: true,
       }),
     [],
   )
@@ -244,13 +244,13 @@ export function AuditoriumShell() {
     const f = currentFactor.current
 
     if (stairLedRef.current) {
-      stairLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(1.05, 2.8, f)
+      stairLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.95, 2.5, f)
     }
     if (stairBounceRef.current) {
-      stairBounceRef.current.opacity = THREE.MathUtils.lerp(0.2, 0.45, f)
+      stairBounceRef.current.opacity = THREE.MathUtils.lerp(0.18, 0.42, f)
     }
     if (crossLedRef.current) {
-      crossLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(1.0, 3.2, f)
+      crossLedRef.current.emissiveIntensity = THREE.MathUtils.lerp(1.0, 2.6, f)
     }
     if (downlightLensRef.current) {
       downlightLensRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.04, 4.0, f)
@@ -472,12 +472,12 @@ export function AuditoriumShell() {
                         <boxGeometry args={[ROOM.aisleWidth - 0.02, 0.012, 0.04]} />
                         <meshStandardMaterial color="#4D4239" metalness={0.72} roughness={0.35} />
                       </mesh>
-                      {/* Thick warm glowing LED safety strip along front top edge */}
+                      {/* Thick continuous warm glowing LED safety strip along front top edge */}
                       <mesh
-                        position={[xPos, tread.topY - 0.022, tread.zStart - 0.004]}
+                        position={[xPos, tread.topY - 0.022, tread.zStart - 0.005]}
                         material={stairLedMaterial}
                       >
-                        <boxGeometry args={[ROOM.aisleWidth - 0.06, 0.032, 0.045]} />
+                        <boxGeometry args={[ROOM.aisleWidth - 0.05, 0.036, 0.05]} />
                       </mesh>
                       {/* Subtle warm contact bounce glow strip underneath */}
                       <mesh

@@ -78,7 +78,7 @@ export function CinemaCanvas() {
       <Canvas
         shadows="percentage"
         dpr={[1, 1.75]}
-        camera={{ position: [-3.4, 5.15, 8.75], fov: 54, near: 0.1, far: 100 }}
+        camera={{ position: [0, 5.55, -5.85], fov: 58, near: 0.04, far: 100 }}
         gl={{
           antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,

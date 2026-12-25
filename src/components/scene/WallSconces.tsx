@@ -57,7 +57,7 @@ export function WallSconces() {
       }
     }
 
-    const rimIntensity = THREE.MathUtils.lerp(0.45, 3.4, f)
+    const rimIntensity = THREE.MathUtils.lerp(0.55, 3.2, f)
     for (const light of rimLightsRef.current) {
       if (light) {
         light.intensity = rimIntensity
@@ -72,7 +72,7 @@ export function WallSconces() {
         const fixtureX = side * (ROOM.halfWidth - 0.11) // ±4.89m
         const backplateX = side * (ROOM.halfWidth - 0.018) // ±4.982m
         const conePlaneX = side * (ROOM.halfWidth - 0.032) // ±4.968m
-        const rimLightX = side * (ROOM.halfWidth - 0.55) // ±4.45m
+        const rimLightX = side * (ROOM.halfWidth - 0.52) // ±4.48m
         const facingRotY = isLeft ? Math.PI * 0.5 : -Math.PI * 0.5
 
         return SCONCE_Z_POSITIONS.map((z, zIndex) => {
@@ -160,16 +160,16 @@ export function WallSconces() {
                 </mesh>
               </group>
 
-              {/* Physical candela tungsten wall fill */}
+              {/* Soft warm tungsten wall fill pulled tight to avoid bleaching outer seats */}
               <pointLight
                 ref={(el) => {
                   rimLightsRef.current[lightIndex] = el
                 }}
                 position={[rimLightX, y, z]}
                 color="#FFBC70"
-                intensity={3.4}
+                intensity={3.2}
                 distance={7.5}
-                decay={1.8}
+                decay={1.85}
               />
             </group>
           )

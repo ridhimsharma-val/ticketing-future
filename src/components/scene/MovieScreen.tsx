@@ -5,9 +5,9 @@ import { ROOM } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 
 const SCREEN_COLOR_ON = new THREE.Color('#E8E3DC')
-const SCREEN_COLOR_OFF = new THREE.Color('#434047')
+const SCREEN_COLOR_OFF = new THREE.Color('#524E58')
 const SCREEN_EMISSIVE_ON = new THREE.Color('#D9D3CA')
-const SCREEN_EMISSIVE_OFF = new THREE.Color('#2B2930')
+const SCREEN_EMISSIVE_OFF = new THREE.Color('#322F38')
 
 export function MovieScreen() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
@@ -26,7 +26,7 @@ export function MovieScreen() {
     if (matRef.current) {
       matRef.current.color.lerpColors(SCREEN_COLOR_OFF, SCREEN_COLOR_ON, f)
       matRef.current.emissive.lerpColors(SCREEN_EMISSIVE_OFF, SCREEN_EMISSIVE_ON, f)
-      matRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.16, 0.42, f)
+      matRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.22, 0.42, f)
     }
   })
 
