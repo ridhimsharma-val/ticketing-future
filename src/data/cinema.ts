@@ -167,6 +167,18 @@ export function getSconceY(z: number): number {
 
 export const SEAT_EYE_HEIGHT = 1.06
 export const MAX_SELECTABLE_SEATS = 6
+export const CONVENIENCE_FEE_PER_SEAT = 30
+
+export function getSeatSightlineNote(seat: SeatData): string {
+  const isCenter = seat.col >= 3 && seat.col <= 6
+  if (seat.tier === 'executive') {
+    if ((seat.row === 'E' || seat.row === 'F' || seat.row === 'G') && isCenter) {
+      return 'Center Sweet Spot'
+    }
+    return 'Elevated Executive'
+  }
+  return isCenter ? 'Close Immersive View' : 'Front Corner View'
+}
 
 const INITIAL_BOOKED_IDS = new Set([
   'A2',

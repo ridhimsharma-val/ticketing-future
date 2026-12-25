@@ -1,16 +1,29 @@
 import { create } from 'zustand'
 import {
+  CONVENIENCE_FEE_PER_SEAT,
   MAX_SELECTABLE_SEATS,
   SEATS,
+  SEAT_MAP,
   type HighlightedTier,
   type ViewMode,
 } from '../data/cinema'
 
 const INITIAL_BOOKED_SEAT_IDS = SEATS.filter((seat) => seat.booked).map((seat) => seat.id)
+const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
-function createBookingReference(): string {
-  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase()
-  return `NR01-${suffix}`
+function createBookingReference(seatIds: string[]): string {
+  const seedBase = seatIds.join('') + Date.now().toString(36)
+  let hash = 2166136261
+  for (let i = 0; i < seedBase.length; i++) {
+    hash ^= seedBase.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  let code = ''
+  for (let i = 0; i < 4; i++) {
+    const idx = Math.abs((hash >>> (i * 6)) ^ (i * 13)) % REF_ALPHABET.length
+    code += REF_ALPHABET[idx]
+  }
+  return `NR-${code}`
 }
 
 export interface CinemaState {
@@ -18,7 +31,10 @@ export interface CinemaState {
   activeSeatId: string | null
   hoveredSeatId: string | null
   selectedSeatIds: string[]
-  confirmedSeatIds: string[]
+  lastConfirmedSeatIds: string[]
+  lastConfirmedGuest: string
+  lastConfirmedEmail: string
+  lastConfirmedTotal: number
   highlightedTier: HighlightedTier
   lightsDimmed: boolean
   moviePlaying: boolean
@@ -42,7 +58,7 @@ export interface CinemaState {
   setMoviePlaying: (playing: boolean) => void
   toggleMute: () => void
   setBookingSheetOpen: (open: boolean) => void
-  confirmBooking: () => void
+  confirmBooking: (guestName?: string, guestEmail?: string) => void
   resetBooking: () => void
   setTransitioningCamera: (transitioning: boolean) => void
 }
@@ -52,7 +68,10 @@ export const useCinemaStore = create<CinemaState>((set) => ({
   activeSeatId: null,
   hoveredSeatId: null,
   selectedSeatIds: [],
-  confirmedSeatIds: [],
+  lastConfirmedSeatIds: [],
+  lastConfirmedGuest: '',
+  lastConfirmedEmail: '',
+  lastConfirmedTotal: 0,
   highlightedTier: 'all',
   lightsDimmed: false,
   moviePlaying: false,
@@ -86,7 +105,7 @@ export const useCinemaStore = create<CinemaState>((set) => ({
       }
     }),
 
-  clearSelection: () => set({ selectedSeatIds: [] }),
+  clearSelection: () => set({ selectedSeatIds: [], activeSeatId: null }),
 
   setHighlightedTier: (tier) => set({ highlightedTier: tier }),
 
@@ -130,20 +149,29 @@ export const useCinemaStore = create<CinemaState>((set) => ({
 
   setBookingSheetOpen: (open) => set({ bookingSheetOpen: open }),
 
-  confirmBooking: () =>
+  confirmBooking: (guestName, guestEmail) =>
     set((state) => {
       if (state.selectedSeatIds.length === 0) {
         return state
       }
+      const subtotal = state.selectedSeatIds.reduce(
+        (sum, id) => sum + (SEAT_MAP[id]?.price ?? 0),
+        0,
+      )
+      const fee = state.selectedSeatIds.length * CONVENIENCE_FEE_PER_SEAT
       const nextBooked = Array.from(
         new Set([...state.bookedSeatIds, ...state.selectedSeatIds]),
       )
       return {
         bookedSeatIds: nextBooked,
-        confirmedSeatIds: [...state.selectedSeatIds],
+        lastConfirmedSeatIds: [...state.selectedSeatIds],
+        lastConfirmedGuest: guestName?.trim() || 'Guest',
+        lastConfirmedEmail: guestEmail?.trim() || '',
+        lastConfirmedTotal: subtotal + fee,
         selectedSeatIds: [],
+        activeSeatId: null,
         bookingConfirmed: true,
-        bookingRef: createBookingReference(),
+        bookingRef: createBookingReference(state.selectedSeatIds),
       }
     }),
 
@@ -152,7 +180,10 @@ export const useCinemaStore = create<CinemaState>((set) => ({
       bookingSheetOpen: false,
       bookingConfirmed: false,
       bookingRef: null,
-      confirmedSeatIds: [],
+      lastConfirmedSeatIds: [],
+      lastConfirmedGuest: '',
+      lastConfirmedEmail: '',
+      lastConfirmedTotal: 0,
     }),
 
   setTransitioningCamera: (transitioning) =>
