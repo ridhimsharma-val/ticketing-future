@@ -2,8 +2,17 @@
 
 :root {
   --bg-void: #070709;
-  --surface-glass: rgba(16, 14, 18, 0.72);
-  --border-glass: rgba(255, 255, 255, 0.11);
+  --hud-glass: rgba(14, 12, 16, 0.44);
+  --hud-border: rgba(255, 255, 255, 0.085);
+  --hud-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --hud-shadow: 0 12px 34px -8px rgba(0, 0, 0, 0.36);
+  --accent-champagne: #E8D5B5;
+  --accent-champagne-hover: #F2E4CB;
+  --ink-espresso: #171310;
+  --ink-soft: rgba(247, 244, 240, 0.90);
+  --ink-dim: rgba(247, 244, 240, 0.56);
+  --surface-glass: rgba(14, 12, 16, 0.44);
+  --border-glass: rgba(255, 255, 255, 0.085);
   --accent-amber: #F5A623;
   --accent-amber-soft: #FFB84D;
   --burgundy-base: #581E23;
@@ -31,6 +40,14 @@ canvas {
 
 .font-display {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.hud-glass {
+  background: var(--hud-glass);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow), var(--hud-highlight);
 }
 
 .no-scrollbar {

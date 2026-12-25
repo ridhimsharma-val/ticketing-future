@@ -35,14 +35,14 @@ class WebGLErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
     if (this.state.hasError) {
       return (
         <div className="flex h-full w-full items-center justify-center bg-[#070709] p-6 text-center text-[#F7F5F2]">
-          <div className="max-w-md rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass)] p-6 backdrop-blur-xl">
-            <h1 className="font-display text-lg font-semibold tracking-tight">
+          <div className="hud-glass max-w-md rounded-2xl p-6">
+            <h1 className="font-display text-lg font-medium tracking-tight">
               3D Viewport Unavailable
             </h1>
-            <p className="mt-2 text-sm text-[var(--ink-muted)]">
+            <p className="mt-2 text-sm text-[var(--ink-dim)]">
               WebGL failed to initialize in this browser context. Please enable hardware acceleration or try another browser.
             </p>
-            <p className="mt-3 font-mono text-xs text-[var(--accent-amber-soft)]">
+            <p className="mt-3 font-mono text-xs text-[var(--accent-champagne)]">
               {this.state.message}
             </p>
           </div>
@@ -57,30 +57,16 @@ class WebGLErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
 function GlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      const isTyping =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable
-
+      if (event.key !== 'Escape') return
       const state = useCinemaStore.getState()
-
-      if (event.key === 'Escape') {
-        if (state.bookingSheetOpen) {
-          if (state.bookingConfirmed) {
-            state.resetBooking()
-          } else {
-            state.setBookingSheetOpen(false)
-          }
-        } else if (state.viewMode === 'seat') {
-          state.exitSeatView()
+      if (state.bookingSheetOpen) {
+        if (state.bookingConfirmed) {
+          state.resetBooking()
+        } else {
+          state.setBookingSheetOpen(false)
         }
-        return
-      }
-
-      if (event.code === 'Space' && !isTyping && state.viewMode === 'seat') {
-        event.preventDefault()
-        state.toggleMovie()
+      } else if (state.viewMode === 'seat') {
+        state.exitSeatView()
       }
     }
 

@@ -335,8 +335,8 @@ export function MovieScreen() {
   const tintAmbientRef = useRef<THREE.AmbientLight>(null)
 
   const dimFactorRef = useRef(lightsDimmed ? 0 : 1)
-  const playMixRef = useRef(moviePlaying ? 1 : 0)
-  const elapsedRef = useRef(0)
+  const playMixRef = useRef(1)
+  const elapsedRef = useRef(0.6)
   const canvasAccumRef = useRef(0)
   const sampleAccumRef = useRef(0)
 
@@ -379,6 +379,7 @@ export function MovieScreen() {
     const video = document.createElement('video')
     video.src = CINEMA_META.videoUrl
     video.crossOrigin = 'anonymous'
+    video.autoplay = true
     video.loop = true
     video.playsInline = true
     video.muted = true
@@ -398,6 +399,14 @@ export function MovieScreen() {
         if (movieMatRef.current) {
           movieMatRef.current.emissiveMap = videoTex
           movieMatRef.current.needsUpdate = true
+        }
+        if (useCinemaStore.getState().moviePlaying) {
+          const playPromise = video.play()
+          if (playPromise) {
+            playPromise.catch(() => {
+              // Ignore browser autoplay restrictions silently
+            })
+          }
         }
       }
     }
@@ -507,14 +516,14 @@ export function MovieScreen() {
 
     currentBounceColorRef.current.lerp(targetBounceColorRef.current, 1 - Math.exp(-4.5 * dt))
 
-    // Real-time auditorium screen bounce lights (higher front-lip contrast across rows A-C)
+    // Real-time auditorium screen bounce lights (subtle when Lights ON, rich when Dimmed)
     if (primaryBounceRef.current) {
       primaryBounceRef.current.color.copy(currentBounceColorRef.current)
-      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(28.0, 5.5, f)
+      primaryBounceRef.current.intensity = mix * THREE.MathUtils.lerp(26.0, 6.0, f)
     }
     if (rearBounceRef.current) {
       rearBounceRef.current.color.copy(currentBounceColorRef.current)
-      rearBounceRef.current.intensity = mix * THREE.MathUtils.lerp(7.5, 1.4, f)
+      rearBounceRef.current.intensity = mix * THREE.MathUtils.lerp(8.5, 1.4, f)
     }
     if (tintAmbientRef.current) {
       tintAmbientRef.current.color.copy(currentBounceColorRef.current)
@@ -545,7 +554,7 @@ export function MovieScreen() {
           />
         </mesh>
 
-        {/* Active live movie layer crossfading seamlessly over blank canvas */}
+        {/* Active live movie layer active immediately on frame 1 */}
         <mesh position={[0, 0, 0.008]} receiveShadow={false} castShadow={false}>
           <planeGeometry args={[ROOM.screenWidth, ROOM.screenHeight]} />
           <meshStandardMaterial
@@ -553,11 +562,11 @@ export function MovieScreen() {
             color="#000000"
             emissive="#FFFFFF"
             emissiveMap={canvasTexture}
-            emissiveIntensity={0}
+            emissiveIntensity={0.96}
             roughness={0.9}
             metalness={0.0}
             transparent
-            opacity={0}
+            opacity={1}
             depthWrite={false}
           />
         </mesh>

@@ -1,16 +1,4 @@
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Lightbulb,
-  Moon,
-  Pause,
-  Play,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, X } from 'lucide-react'
 import { SEAT_MAP } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 
@@ -22,24 +10,18 @@ export function BottomControlBar() {
   const viewMode = useCinemaStore((state) => state.viewMode)
   const activeSeatId = useCinemaStore((state) => state.activeSeatId)
   const selectedSeatIds = useCinemaStore((state) => state.selectedSeatIds)
-  const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
-  const moviePlaying = useCinemaStore((state) => state.moviePlaying)
-  const videoMuted = useCinemaStore((state) => state.videoMuted)
   const bookingSheetOpen = useCinemaStore((state) => state.bookingSheetOpen)
 
   const clearSelection = useCinemaStore((state) => state.clearSelection)
   const enterSeatView = useCinemaStore((state) => state.enterSeatView)
   const exitSeatView = useCinemaStore((state) => state.exitSeatView)
-  const toggleLights = useCinemaStore((state) => state.toggleLights)
-  const toggleMovie = useCinemaStore((state) => state.toggleMovie)
-  const toggleMute = useCinemaStore((state) => state.toggleMute)
   const setBookingSheetOpen = useCinemaStore((state) => state.setBookingSheetOpen)
 
+  const seatCount = selectedSeatIds.length
   const subtotal = selectedSeatIds.reduce(
     (sum, id) => sum + (SEAT_MAP[id]?.price ?? 0),
     0,
   )
-  const seatCount = selectedSeatIds.length
   const targetPovSeat =
     seatCount > 0
       ? (activeSeatId ?? selectedSeatIds[seatCount - 1])
@@ -53,147 +35,61 @@ export function BottomControlBar() {
     enterSeatView(selectedSeatIds[nextIdx])
   }
 
-  const sharedControls = (
-    <>
-      <button
-        type="button"
-        onClick={toggleLights}
-        title={lightsDimmed ? 'Turn house lights on' : 'Dim house lights'}
-        aria-label={lightsDimmed ? 'Turn house lights on' : 'Dim house lights'}
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-200 sm:px-2.5 ${
-          lightsDimmed
-            ? 'bg-white/6 text-[#FFB84D]/85 hover:bg-white/10'
-            : 'text-[#F7F5F2] hover:bg-white/10'
-        }`}
-      >
-        {lightsDimmed ? (
-          <Moon className="h-3.5 w-3.5 text-[#FFB84D]" />
-        ) : (
-          <Lightbulb className="h-3.5 w-3.5 text-[#F5A623]" />
-        )}
-        <span className="hidden sm:inline">{lightsDimmed ? 'Dimmed' : 'Lights'}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={toggleMovie}
-        title={moviePlaying ? 'Pause Solstice' : 'Play Solstice'}
-        aria-label={moviePlaying ? 'Pause movie' : 'Play movie'}
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-200 sm:px-2.5 ${
-          moviePlaying
-            ? 'bg-[#F5A623]/18 text-[#FFB84D] hover:bg-[#F5A623]/25'
-            : 'text-[#F7F5F2] hover:bg-white/10'
-        }`}
-      >
-        {moviePlaying ? (
-          <Pause className="h-3.5 w-3.5 text-[#F5A623]" />
-        ) : (
-          <Play className="h-3.5 w-3.5 text-[#F5A623]" />
-        )}
-        <span className="hidden sm:inline">{moviePlaying ? 'Pause' : 'Play'}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={toggleMute}
-        aria-label="Toggle trailer audio"
-        title={videoMuted ? 'Unmute trailer audio' : 'Mute trailer audio'}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#F7F5F2] transition-colors duration-200 hover:bg-white/10"
-      >
-        {videoMuted ? (
-          <VolumeX className="h-3.5 w-3.5 text-[#A9A29E]" />
-        ) : (
-          <Volume2 className="h-3.5 w-3.5 text-[#F5A623]" />
-        )}
-      </button>
-    </>
-  )
+  const showLeftCluster =
+    !bookingSheetOpen && (viewMode === 'seat' || seatCount > 0)
+  const showRightCluster = !bookingSheetOpen && seatCount > 0
 
   return (
-    <div
-      className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 max-w-[calc(100vw-20px)] -translate-x-1/2 transition-all duration-300 ease-out ${
-        bookingSheetOpen
-          ? 'pointer-events-none translate-y-3 opacity-0'
-          : 'pointer-events-auto translate-y-0 opacity-100'
-      }`}
-    >
-      <div className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-[#100E12]/80 px-1.5 py-1 shadow-[0_20px_54px_rgba(0,0,0,0.62)] backdrop-blur-xl sm:gap-1 sm:px-2 sm:py-1.5">
+    <>
+      {/* Bottom-Left Corner Cluster: Selection summary (overview) OR Back + seat code (seat view) */}
+      <div
+        className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-30 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:left-5 ${
+          showLeftCluster
+            ? 'pointer-events-auto translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-2 opacity-0'
+        }`}
+      >
         {viewMode === 'overview' ? (
-          <>
-            {/* Selected seat readout */}
-            <div className="flex shrink-0 items-center gap-1 px-2 text-[11.5px] whitespace-nowrap tabular-nums sm:gap-1.5 sm:px-2.5 sm:text-[12px]">
-              {seatCount > 0 ? (
-                <>
-                  <span className="font-medium text-[#F7F5F2]">
-                    {seatCount} {seatCount === 1 ? 'seat' : 'seats'}
-                    <span className="hidden sm:inline"> · {formatINR(subtotal)}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    aria-label="Clear selected seats"
-                    title="Clear selected seats"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[#A9A29E] transition-colors hover:bg-white/10 hover:text-[#F7F5F2]"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </>
-              ) : (
-                <span className="text-[#A9A29E]">No seats</span>
-              )}
-            </div>
-
-            <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
-
-            {sharedControls}
-
-            {targetPovSeat && (
-              <button
-                type="button"
-                onClick={() => enterSeatView(targetPovSeat)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/12 bg-white/6 px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-[#F7F5F2] transition-colors duration-200 hover:bg-white/12 sm:px-3"
-              >
-                <Eye className="h-3.5 w-3.5 text-[#FFB84D]" />
-                <span className="hidden sm:inline">Seat View</span>
-              </button>
-            )}
-
-            {seatCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setBookingSheetOpen(true)}
-                className="shrink-0 rounded-full bg-[#F5A623] px-3.5 py-1.5 text-[12.5px] font-semibold whitespace-nowrap text-[#120E0A] tabular-nums transition-colors duration-200 hover:bg-[#FFB84D]"
-              >
-                Book · {formatINR(subtotal)}
-              </button>
-            )}
-          </>
+          <div className="hud-glass flex items-center gap-2.5 rounded-full py-2 pr-2 pl-4">
+            <span className="text-[12.5px] font-medium whitespace-nowrap text-[#F7F3EE]/92 tabular-nums">
+              {seatCount} {seatCount === 1 ? 'seat' : 'seats'} · {formatINR(subtotal)}
+            </span>
+            <button
+              type="button"
+              onClick={clearSelection}
+              aria-label="Clear selected seats"
+              title="Clear selected seats"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-[#F7F3EE]/50 transition-colors duration-300 hover:bg-white/[0.10] hover:text-[#F7F3EE]"
+            >
+              <X className="h-[13px] w-[13px]" />
+            </button>
+          </div>
         ) : (
-          <>
+          <div className="hud-glass flex items-center gap-2 rounded-full px-3.5 py-2">
             <button
               type="button"
               onClick={exitSeatView}
-              aria-label="Back to Map"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/8 px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-[#F7F5F2] transition-colors duration-200 hover:bg-white/14 sm:px-3 sm:text-[12px]"
+              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap text-[#F7F3EE]/88 transition-colors duration-300 hover:text-[#F7F3EE]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="sm:hidden">Back</span>
               <span className="hidden sm:inline">Back to Map</span>
             </button>
 
-            <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
+            <span className="h-3.5 w-px bg-white/[0.10]" />
 
-            <div className="flex shrink-0 items-center gap-0.5 px-1">
+            <div className="flex items-center gap-0.5">
               {selectedSeatIds.length >= 2 && (
                 <button
                   type="button"
                   onClick={() => cycleSeat(-1)}
                   aria-label="Previous selected seat"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#A9A29E] transition-colors hover:bg-white/10 hover:text-[#F7F5F2]"
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-[#F7F3EE]/55 transition-colors duration-300 hover:bg-white/[0.10] hover:text-[#F7F3EE]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
               )}
-              <span className="px-1.5 font-mono text-[12px] font-medium whitespace-nowrap text-[#FFB84D] tabular-nums">
+              <span className="px-1 font-mono text-[11.5px] font-medium whitespace-nowrap text-[#E8D5B5] tabular-nums">
                 Seat {activeSeatId}
               </span>
               {selectedSeatIds.length >= 2 && (
@@ -201,29 +97,43 @@ export function BottomControlBar() {
                   type="button"
                   onClick={() => cycleSeat(1)}
                   aria-label="Next selected seat"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#A9A29E] transition-colors hover:bg-white/10 hover:text-[#F7F5F2]"
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-[#F7F3EE]/55 transition-colors duration-300 hover:bg-white/[0.10] hover:text-[#F7F3EE]"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
-
-            <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
-
-            {sharedControls}
-
-            {seatCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setBookingSheetOpen(true)}
-                className="shrink-0 rounded-full bg-[#F5A623] px-3.5 py-1.5 text-[12.5px] font-semibold whitespace-nowrap text-[#120E0A] transition-colors duration-200 hover:bg-[#FFB84D]"
-              >
-                Book
-              </button>
-            )}
-          </>
+          </div>
         )}
       </div>
-    </div>
+
+      {/* Bottom-Right Corner Cluster: Secondary Seat View (overview) + Warm Champagne Book CTA */}
+      <div
+        className={`fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 flex items-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:right-5 ${
+          showRightCluster
+            ? 'pointer-events-auto translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-2 opacity-0'
+        }`}
+      >
+        {viewMode === 'overview' && targetPovSeat && (
+          <button
+            type="button"
+            onClick={() => enterSeatView(targetPovSeat)}
+            className="hud-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-medium whitespace-nowrap text-[#F7F3EE]/86 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/[0.10] hover:text-[#F7F3EE]"
+          >
+            <Eye className="h-3.5 w-3.5 text-[#E8D5B5]/85" />
+            <span>Seat View</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setBookingSheetOpen(true)}
+          className="rounded-full bg-[#E8D5B5]/94 px-5 py-2 text-[12.5px] font-medium tracking-[0.01em] whitespace-nowrap text-[#171310] tabular-nums shadow-[0_8px_24px_-6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.45)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#F3E6CE] active:scale-[0.98]"
+        >
+          {viewMode === 'seat' ? `Book · ${formatINR(subtotal)}` : 'Book'}
+        </button>
+      </div>
+    </>
   )
 }

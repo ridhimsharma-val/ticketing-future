@@ -72,7 +72,7 @@ export const useCinemaStore = create<CinemaState>((set) => ({
   lastConfirmedTotal: 0,
   highlightedTier: 'all',
   lightsDimmed: false,
-  moviePlaying: false,
+  moviePlaying: true,
   videoMuted: true,
   bookingSheetOpen: false,
   bookingConfirmed: false,
@@ -132,19 +132,11 @@ export const useCinemaStore = create<CinemaState>((set) => ({
   setLightsDimmed: (dimmed) => set({ lightsDimmed: dimmed }),
 
   toggleMovie: () =>
-    set((state) => {
-      const nextPlaying = !state.moviePlaying
-      return {
-        moviePlaying: nextPlaying,
-        lightsDimmed: nextPlaying ? true : state.lightsDimmed,
-      }
-    }),
-
-  setMoviePlaying: (playing) =>
     set((state) => ({
-      moviePlaying: playing,
-      lightsDimmed: playing ? true : state.lightsDimmed,
+      moviePlaying: !state.moviePlaying,
     })),
+
+  setMoviePlaying: (playing) => set({ moviePlaying: playing }),
 
   toggleMute: () =>
     set((state) => ({
