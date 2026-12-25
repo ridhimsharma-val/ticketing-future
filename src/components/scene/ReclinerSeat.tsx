@@ -2,10 +2,11 @@ import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import type { HighlightedTier, SeatData } from '../../data/cinema'
+import { SEAT_EYE_HEIGHT, type SeatData } from '../../data/cinema'
+import { useCinemaStore } from '../../store/useCinemaStore'
 import { createLeatherTextures } from '../../three/textures'
 
-// Rich, saturated ACES-calibrated leather palettes (no lemon-yellow / peach blowout)
+// Rich, saturated ACES-calibrated leather palettes
 const COL_IDLE = new THREE.Color('#6A1E25')
 const EMI_IDLE = new THREE.Color('#1E060A')
 
@@ -23,6 +24,10 @@ const EMI_TIER_BOOST = new THREE.Color('#B85538')
 
 const COL_TIER_DIM = new THREE.Color('#321418')
 const EMI_TIER_DIM = new THREE.Color('#080204')
+
+function dampColor(current: THREE.Color, target: THREE.Color, lambda: number, dt: number) {
+  current.lerp(target, 1 - Math.exp(-lambda * dt))
+}
 
 interface SharedSeatGeometries {
   plinth: THREE.BoxGeometry
@@ -49,7 +54,7 @@ interface SharedSeatGeometries {
 interface SharedSeatMaterials {
   metalBase: THREE.MeshStandardMaterial
   armrestShell: THREE.MeshStandardMaterial
-  armrestPad: THREE.MeshPhysicalMaterial
+  armrestPad: THREE.MeshStandardMaterial
   cupWell: THREE.MeshStandardMaterial
   brassTrim: THREE.MeshStandardMaterial
   rearBronzeTrim: THREE.MeshStandardMaterial
@@ -76,12 +81,10 @@ function getSharedSeatGeometries(): SharedSeatGeometries {
     seatPan: new RoundedBoxGeometry(0.54, 0.195, 0.56, 4, 0.06),
     thighBolster: new RoundedBoxGeometry(0.53, 0.13, 0.165, 4, 0.056),
     legRest: new RoundedBoxGeometry(0.52, 0.28, 0.115, 3, 0.044),
-    // Plumper, deeper 3-channel tufted backrest lobes
     backSideLobe: new RoundedBoxGeometry(0.184, 0.52, 0.178, 4, 0.066),
     backCenterLobe: new RoundedBoxGeometry(0.188, 0.52, 0.158, 4, 0.062),
     backSeam: new THREE.BoxGeometry(0.018, 0.47, 0.026),
     lumbarRoll: new RoundedBoxGeometry(0.52, 0.14, 0.172, 4, 0.058),
-    // Fuller forward-cradling rolled headrest pillow
     headrest: new RoundedBoxGeometry(0.52, 0.22, 0.188, 4, 0.076),
     rearShell: new RoundedBoxGeometry(0.56, 0.7, 0.085, 3, 0.036),
     rearKickpanel: new RoundedBoxGeometry(0.49, 0.36, 0.03, 2, 0.012),
@@ -105,15 +108,13 @@ function getSharedSeatMaterials(): SharedSeatMaterials {
       roughness: 0.62,
       metalness: 0.12,
     }),
-    armrestPad: new THREE.MeshPhysicalMaterial({
+    armrestPad: new THREE.MeshStandardMaterial({
       color: '#28232B',
       bumpMap: leatherTex.bumpMap,
       bumpScale: 0.005,
       roughnessMap: leatherTex.roughnessMap,
-      roughness: 0.88,
-      metalness: 0.04,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.46,
+      roughness: 0.78,
+      metalness: 0.06,
     }),
     cupWell: new THREE.MeshStandardMaterial({
       color: '#0D0C0F',
@@ -151,29 +152,15 @@ function getSharedSeatMaterials(): SharedSeatMaterials {
 
 export interface ReclinerSeatProps {
   seat: SeatData
-  isBooked: boolean
-  isSelected: boolean
-  isActive: boolean
-  isHovered: boolean
-  highlightedTier: HighlightedTier
-  lightsDimmed: boolean
-  hideBackForSeatedCamera?: boolean
   onPointerDown: (e: ThreeEvent<PointerEvent>) => void
-  onPointerOver: (seatId: string, isBooked: boolean, e: ThreeEvent<PointerEvent>) => void
+  onPointerOver: (seatId: string, e: ThreeEvent<PointerEvent>) => void
   onPointerOut: (seatId: string, e: ThreeEvent<PointerEvent>) => void
-  onClick: (seatId: string, isBooked: boolean, e: ThreeEvent<MouseEvent>) => void
-  onDoubleClick: (seatId: string, isBooked: boolean, e: ThreeEvent<MouseEvent>) => void
+  onClick: (seatId: string, e: ThreeEvent<MouseEvent>) => void
+  onDoubleClick: (seatId: string, e: ThreeEvent<MouseEvent>) => void
 }
 
 function ReclinerSeatComponent({
   seat,
-  isBooked,
-  isSelected,
-  isActive,
-  isHovered,
-  highlightedTier,
-  lightsDimmed,
-  hideBackForSeatedCamera = false,
   onPointerDown,
   onPointerOver,
   onPointerOut,
@@ -184,24 +171,30 @@ function ReclinerSeatComponent({
   const sharedMats = useMemo(() => getSharedSeatMaterials(), [])
   const leatherTex = useMemo(() => createLeatherTextures(), [])
 
+  // Precomputed seat eye position for zero-allocation distance checks in useFrame
+  const eyePos = useMemo(
+    () => new THREE.Vector3(seat.position[0], seat.position[1] + SEAT_EYE_HEIGHT, seat.position[2] + 0.02),
+    [seat.position],
+  )
+
+  // MeshStandardMaterial (no clearcoat shader overhead across ~700 sub-meshes!)
   const leatherMat = useMemo(
     () =>
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: '#6A1E25',
         emissive: '#1E060A',
         emissiveIntensity: 0.14,
         bumpMap: leatherTex.bumpMap,
         bumpScale: 0.009,
         roughnessMap: leatherTex.roughnessMap,
-        roughness: 0.86,
-        metalness: 0.02,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.44,
+        roughness: 0.72,
+        metalness: 0.08,
       }),
     [leatherTex],
   )
 
-  const leatherMatRef = useRef<THREE.MeshPhysicalMaterial | null>(null)
+  const leatherMatRef = useRef<THREE.MeshStandardMaterial | null>(null)
+  const backGroupRef = useRef<THREE.Group>(null)
   const initializedRef = useRef(false)
 
   useEffect(() => {
@@ -212,61 +205,88 @@ function ReclinerSeatComponent({
     }
   }, [leatherMat])
 
-  useFrame((_, delta) => {
+  // Zero React re-renders: read store state directly inside useFrame with clamped damp
+  useFrame((frameState, delta) => {
     const mat = leatherMatRef.current
     if (!mat) return
+
+    const dt = Math.min(delta, 0.05)
+    const state = useCinemaStore.getState()
+    const isBooked = state.bookedSeatIds.includes(seat.id)
+    const isSelected = state.selectedSeatIds.includes(seat.id)
+    const isActive = state.activeSeatId === seat.id && isSelected
+    const isHovered = state.viewMode === 'overview' && state.hoveredSeatId === seat.id && !isBooked
+    const { highlightedTier, lightsDimmed } = state
 
     let targetColor = COL_IDLE
     let targetEmissive = EMI_IDLE
     let targetEmissiveIntensity = lightsDimmed ? 0.06 : 0.14
-    let targetRoughness = 0.86
-    let targetClearcoat = 0.22
+    let targetRoughness = 0.72
 
     if (isBooked) {
       targetColor = COL_BOOKED
       targetEmissive = EMI_NONE
       targetEmissiveIntensity = 0.0
-      targetRoughness = 0.9
-      targetClearcoat = 0.06
+      targetRoughness = 0.88
     } else if (isSelected || isActive) {
       targetColor = COL_SELECTED
       targetEmissive = EMI_SELECTED
       targetEmissiveIntensity = lightsDimmed ? 0.3 : 0.24
-      targetRoughness = 0.8
-      targetClearcoat = 0.24
+      targetRoughness = 0.68
     } else if (isHovered) {
       targetColor = COL_HOVER
       targetEmissive = EMI_HOVER
       targetEmissiveIntensity = 0.2
-      targetRoughness = 0.82
-      targetClearcoat = 0.24
+      targetRoughness = 0.7
     } else if (highlightedTier !== 'all') {
       if (seat.tier === highlightedTier) {
         targetColor = COL_TIER_BOOST
         targetEmissive = EMI_TIER_BOOST
         targetEmissiveIntensity = lightsDimmed ? 0.06 : 0.08
-        targetRoughness = 0.84
-        targetClearcoat = 0.22
+        targetRoughness = 0.72
       } else {
         targetColor = COL_TIER_DIM
         targetEmissive = EMI_TIER_DIM
         targetEmissiveIntensity = 0.01
-        targetRoughness = 0.9
-        targetClearcoat = 0.12
+        targetRoughness = 0.84
       }
     }
 
-    const alpha = initializedRef.current ? Math.min(1, delta * 9.0) : 1
-    initializedRef.current = true
-    mat.color.lerp(targetColor, alpha)
-    mat.emissive.lerp(targetEmissive, alpha)
-    mat.emissiveIntensity = THREE.MathUtils.lerp(
-      mat.emissiveIntensity,
-      targetEmissiveIntensity,
-      alpha,
-    )
-    mat.roughness = THREE.MathUtils.lerp(mat.roughness, targetRoughness, alpha)
-    mat.clearcoat = THREE.MathUtils.lerp(mat.clearcoat, targetClearcoat, alpha)
+    if (!initializedRef.current) {
+      initializedRef.current = true
+      mat.color.copy(targetColor)
+      mat.emissive.copy(targetEmissive)
+      mat.emissiveIntensity = targetEmissiveIntensity
+      mat.roughness = targetRoughness
+    } else {
+      dampColor(mat.color, targetColor, 9, dt)
+      dampColor(mat.emissive, targetEmissive, 9, dt)
+      mat.emissiveIntensity = THREE.MathUtils.damp(
+        mat.emissiveIntensity,
+        targetEmissiveIntensity,
+        9,
+        dt,
+      )
+      mat.roughness = THREE.MathUtils.damp(mat.roughness, targetRoughness, 9, dt)
+    }
+
+    // Ref-only backrest visibility hysteresis for seated 360° POV (zero mid-tween re-renders)
+    const backGroup = backGroupRef.current
+    if (backGroup) {
+      const isOccupiedTarget =
+        state.activeSeatId === seat.id &&
+        (state.viewMode === 'seat' || state.isTransitioningCamera)
+      if (isOccupiedTarget) {
+        const dist = frameState.camera.position.distanceTo(eyePos)
+        if (backGroup.visible && dist < 0.48) {
+          backGroup.visible = false
+        } else if (!backGroup.visible && dist > 0.55) {
+          backGroup.visible = true
+        }
+      } else if (!backGroup.visible) {
+        backGroup.visible = true
+      }
+    }
   })
 
   return (
@@ -274,10 +294,10 @@ function ReclinerSeatComponent({
       name={`seat-${seat.id}`}
       position={seat.position}
       onPointerDown={onPointerDown}
-      onPointerOver={(e) => onPointerOver(seat.id, isBooked, e)}
+      onPointerOver={(e) => onPointerOver(seat.id, e)}
       onPointerOut={(e) => onPointerOut(seat.id, e)}
-      onClick={(e) => onClick(seat.id, isBooked, e)}
-      onDoubleClick={(e) => onDoubleClick(seat.id, isBooked, e)}
+      onClick={(e) => onClick(seat.id, e)}
+      onDoubleClick={(e) => onDoubleClick(seat.id, e)}
     >
       {/* 1. Pedestal Base (flush to local y = 0) */}
       <mesh
@@ -290,7 +310,6 @@ function ReclinerSeatComponent({
         geometry={geoms.riserSkirt}
         material={sharedMats.metalBase}
         position={[0, 0.16, 0.05]}
-        receiveShadow
       />
       <mesh
         geometry={geoms.plinthTrim}
@@ -335,7 +354,7 @@ function ReclinerSeatComponent({
         )
       })}
 
-      {/* Metallic pill-shaped recline control button bezel on inner wall of right armrest */}
+      {/* Metallic pill-shaped recline control button bezel */}
       <mesh
         geometry={geoms.reclineButton}
         material={sharedMats.reclineBtn}
@@ -367,13 +386,11 @@ function ReclinerSeatComponent({
       />
 
       {/* 4. Reclined 3-Channel Tufted Backrest, Rolled Headrest & Clean Rear Shell */}
-      {/* Hidden only for the currently occupied seat once settled in 360° POV */}
       <group
+        ref={backGroupRef}
         position={[0, 0.42, 0.21]}
         rotation={[0.21, 0, 0]}
-        visible={!hideBackForSeatedCamera}
       >
-        {/* Outer left & right plush bolster lobes */}
         <mesh
           geometry={geoms.backSideLobe}
           material={leatherMat}
@@ -388,14 +405,12 @@ function ReclinerSeatComponent({
           castShadow
           receiveShadow
         />
-        {/* Recessed center lumbar channel */}
         <mesh
           geometry={geoms.backCenterLobe}
           material={leatherMat}
           position={[0, 0.27, 0.015]}
           receiveShadow
         />
-        {/* Wider recessed dark stitched seam grooves separating quilted channels */}
         <mesh
           geometry={geoms.backSeam}
           material={sharedMats.seamDark}
@@ -406,15 +421,12 @@ function ReclinerSeatComponent({
           material={sharedMats.seamDark}
           position={[0.094, 0.27, -0.04]}
         />
-        {/* Lower lumbar tuck roll */}
         <mesh
           geometry={geoms.lumbarRoll}
           material={leatherMat}
           position={[0, 0.062, -0.022]}
           receiveShadow
         />
-
-        {/* Fuller plush rolled headrest pillow tilted slightly forward toward -Z */}
         <mesh
           geometry={geoms.headrest}
           material={leatherMat}
@@ -423,8 +435,6 @@ function ReclinerSeatComponent({
           castShadow
           receiveShadow
         />
-
-        {/* Clean Rear Upholstered Shell (+Z face for 360° POV & overhead rear view) */}
         <mesh
           geometry={geoms.rearShell}
           material={leatherMat}
@@ -436,7 +446,6 @@ function ReclinerSeatComponent({
           geometry={geoms.rearKickpanel}
           material={sharedMats.kickpanel}
           position={[0, 0.2, 0.125]}
-          receiveShadow
         />
         <mesh
           geometry={geoms.rearTrim}

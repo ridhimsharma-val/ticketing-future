@@ -10,6 +10,8 @@ const SCREEN_COLOR_OFF = new THREE.Color('#48444E')
 const SCREEN_EMISSIVE_ON = new THREE.Color('#D9D3CA')
 const SCREEN_EMISSIVE_OFF = new THREE.Color('#2E2B34')
 
+const ACTUAL_W = 854
+const ACTUAL_H = 380
 const FILM_W = 1280
 const FILM_H = 570
 const LOOP_DURATION = 16.0
@@ -245,6 +247,8 @@ function drawDuskCloudsScene(ctx: CanvasRenderingContext2D, t: number, alpha: nu
 
 function drawSolsticeFrame(ctx: CanvasRenderingContext2D, elapsed: number) {
   const t = elapsed % LOOP_DURATION
+  ctx.save()
+  ctx.setTransform(ACTUAL_W / FILM_W, 0, 0, ACTUAL_H / FILM_H, 0, 0)
   ctx.fillStyle = '#050609'
   ctx.fillRect(0, 0, FILM_W, FILM_H)
 
@@ -314,6 +318,7 @@ function drawSolsticeFrame(ctx: CanvasRenderingContext2D, elapsed: number) {
   vig.addColorStop(1.0, 'rgba(0, 0, 0, 0.42)')
   ctx.fillStyle = vig
   ctx.fillRect(0, 0, FILM_W, FILM_H)
+  ctx.restore()
 }
 
 export function MovieScreen() {
@@ -332,6 +337,7 @@ export function MovieScreen() {
   const dimFactorRef = useRef(lightsDimmed ? 0 : 1)
   const playMixRef = useRef(moviePlaying ? 1 : 0)
   const elapsedRef = useRef(0)
+  const canvasAccumRef = useRef(0)
   const sampleAccumRef = useRef(0)
 
   const targetBounceColorRef = useRef(new THREE.Color('#D99B58'))
@@ -344,11 +350,11 @@ export function MovieScreen() {
   const canvasTexRef = useRef<THREE.CanvasTexture | null>(null)
   const videoTexRef = useRef<THREE.VideoTexture | null>(null)
 
-  // Create fallback canvas + CanvasTexture once
+  // Lighter 854x380 procedural Solstice canvas with exact 1280x570 logical transform
   const filmCanvas = useMemo(() => {
     const canvas = document.createElement('canvas')
-    canvas.width = FILM_W
-    canvas.height = FILM_H
+    canvas.width = ACTUAL_W
+    canvas.height = ACTUAL_H
     const ctx = canvas.getContext('2d')
     if (ctx) drawSolsticeFrame(ctx, 0.6)
     return canvas
@@ -444,20 +450,14 @@ export function MovieScreen() {
   }, [moviePlaying, videoMuted])
 
   useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05)
+
     const lightTarget = lightsDimmed ? 0 : 1
-    dimFactorRef.current = THREE.MathUtils.lerp(
-      dimFactorRef.current,
-      lightTarget,
-      Math.min(1, delta * 3.0),
-    )
+    dimFactorRef.current = THREE.MathUtils.damp(dimFactorRef.current, lightTarget, 3.0, dt)
     const f = dimFactorRef.current
 
     const playTarget = moviePlaying ? 1 : 0
-    playMixRef.current = THREE.MathUtils.lerp(
-      playMixRef.current,
-      playTarget,
-      Math.min(1, delta * 2.8),
-    )
+    playMixRef.current = THREE.MathUtils.damp(playMixRef.current, playTarget, 2.8, dt)
     const mix = playMixRef.current
 
     // Blank matte screen crossfade base
@@ -467,14 +467,18 @@ export function MovieScreen() {
       blankMatRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 0.42, f) * (1 - mix * 0.85)
     }
 
-    // Update procedural Solstice Canvas only while playing (or fading out from play)
+    // Throttle procedural Solstice Canvas redraw & GPU upload to ~30 fps
     const usingVideo = videoReadyRef.current && videoElRef.current
     if (moviePlaying && !usingVideo && canvasElRef.current && canvasTexRef.current) {
-      elapsedRef.current += delta
-      const ctx = canvasElRef.current.getContext('2d')
-      if (ctx) {
-        drawSolsticeFrame(ctx, elapsedRef.current)
-        canvasTexRef.current.needsUpdate = true
+      elapsedRef.current += dt
+      canvasAccumRef.current += dt
+      if (canvasAccumRef.current >= 0.033) {
+        canvasAccumRef.current = 0
+        const ctx = canvasElRef.current.getContext('2d')
+        if (ctx) {
+          drawSolsticeFrame(ctx, elapsedRef.current)
+          canvasTexRef.current.needsUpdate = true
+        }
       }
     }
 
@@ -489,10 +493,10 @@ export function MovieScreen() {
       movieMatRef.current.emissiveIntensity = mix * 0.96
     }
 
-    // Sample screen bounce RGB at ~10-12 Hz while movie is visible
+    // Sample screen bounce RGB at ~10 Hz while movie is visible
     if (mix > 0.02 && samplerRef.current) {
-      sampleAccumRef.current += delta
-      if (sampleAccumRef.current >= 0.085) {
+      sampleAccumRef.current += dt
+      if (sampleAccumRef.current >= 0.1) {
         sampleAccumRef.current = 0
         const source = usingVideo ? videoElRef.current : canvasElRef.current
         if (source) {
@@ -501,7 +505,7 @@ export function MovieScreen() {
       }
     }
 
-    currentBounceColorRef.current.lerp(targetBounceColorRef.current, Math.min(1, delta * 4.5))
+    currentBounceColorRef.current.lerp(targetBounceColorRef.current, 1 - Math.exp(-4.5 * dt))
 
     // Real-time auditorium screen bounce lights
     if (primaryBounceRef.current) {

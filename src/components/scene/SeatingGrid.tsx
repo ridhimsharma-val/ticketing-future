@@ -1,57 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { SEATS, SEAT_MAP } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
+import { interactionState } from '../../three/interactionState'
 import { ReclinerSeat } from './ReclinerSeat'
 
 const DRAG_THRESHOLD_PX = 5
 
 export function SeatingGrid() {
-  const bookedSeatIds = useCinemaStore((state) => state.bookedSeatIds)
-  const selectedSeatIds = useCinemaStore((state) => state.selectedSeatIds)
-  const activeSeatId = useCinemaStore((state) => state.activeSeatId)
-  const hoveredSeatId = useCinemaStore((state) => state.hoveredSeatId)
-  const highlightedTier = useCinemaStore((state) => state.highlightedTier)
-  const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
-  const viewMode = useCinemaStore((state) => state.viewMode)
-  const isTransitioningCamera = useCinemaStore((state) => state.isTransitioningCamera)
-
-  const setHoveredSeat = useCinemaStore((state) => state.setHoveredSeat)
-  const setActiveSeat = useCinemaStore((state) => state.setActiveSeat)
-  const toggleSelectSeat = useCinemaStore((state) => state.toggleSelectSeat)
-  const enterSeatView = useCinemaStore((state) => state.enterSeatView)
-
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null)
   const accentLightRef = useRef<THREE.PointLight>(null)
-  const prevViewModeRef = useRef(viewMode)
-  const prevActiveSeatRef = useRef(activeSeatId)
-  const [exitingHiddenSeatId, setExitingHiddenSeatId] = useState<string | null>(null)
 
   useEffect(() => {
-    const prevMode = prevViewModeRef.current
-    const prevSeat = prevActiveSeatRef.current
-    prevViewModeRef.current = viewMode
-    prevActiveSeatRef.current = activeSeatId
-
-    if (viewMode === 'seat') {
-      document.body.style.cursor = 'auto'
-      setHoveredSeat(null)
-    }
-
-    // Keep backrest hidden for first 0.35s of exit so upward arc never slices pillow
-    if (prevMode === 'seat' && viewMode === 'overview' && prevSeat) {
-      setExitingHiddenSeatId(prevSeat)
-      const timer = window.setTimeout(() => {
-        setExitingHiddenSeatId(null)
-      }, 360)
-      return () => window.clearTimeout(timer)
-    }
-    return undefined
-  }, [viewMode, activeSeatId, setHoveredSeat])
-
-  useEffect(() => {
+    const unsubscribe = useCinemaStore.subscribe((state, prevState) => {
+      if (state.viewMode === 'seat' && prevState.viewMode !== 'seat') {
+        document.body.style.cursor = 'auto'
+        if (state.hoveredSeatId !== null) {
+          useCinemaStore.getState().setHoveredSeat(null)
+        }
+      }
+    })
     return () => {
+      unsubscribe()
       document.body.style.cursor = 'auto'
     }
   }, [])
@@ -61,102 +32,116 @@ export function SeatingGrid() {
   }, [])
 
   const handlePointerOver = useCallback(
-    (seatId: string, isBooked: boolean, e: ThreeEvent<PointerEvent>) => {
+    (seatId: string, e: ThreeEvent<PointerEvent>) => {
       const state = useCinemaStore.getState()
-      if (state.viewMode === 'seat') return
+      if (
+        interactionState.isOrbitDragging ||
+        state.isTransitioningCamera ||
+        state.viewMode === 'seat'
+      ) {
+        return
+      }
       e.stopPropagation()
-      if (isBooked) {
+      if (state.bookedSeatIds.includes(seatId)) {
         document.body.style.cursor = 'auto'
-        setHoveredSeat(null)
+        if (state.hoveredSeatId !== null) state.setHoveredSeat(null)
         return
       }
       document.body.style.cursor = 'pointer'
-      setHoveredSeat(seatId)
+      if (state.hoveredSeatId !== seatId) state.setHoveredSeat(seatId)
     },
-    [setHoveredSeat],
+    [],
   )
 
   const handlePointerOut = useCallback(
     (seatId: string, e: ThreeEvent<PointerEvent>) => {
       const state = useCinemaStore.getState()
-      if (state.viewMode === 'seat') return
+      if (
+        interactionState.isOrbitDragging ||
+        state.isTransitioningCamera ||
+        state.viewMode === 'seat'
+      ) {
+        return
+      }
       e.stopPropagation()
       document.body.style.cursor = 'auto'
       if (state.hoveredSeatId === seatId) {
-        setHoveredSeat(null)
+        state.setHoveredSeat(null)
       }
     },
-    [setHoveredSeat],
+    [],
   )
 
-  const handleClick = useCallback(
-    (seatId: string, isBooked: boolean, e: ThreeEvent<MouseEvent>) => {
-      const state = useCinemaStore.getState()
-      if (state.viewMode === 'seat') return
-      e.stopPropagation()
-      const start = pointerDownPosRef.current
-      if (start) {
-        const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y)
-        if (dist > DRAG_THRESHOLD_PX) {
-          return
-        }
+  const handleClick = useCallback((seatId: string, e: ThreeEvent<MouseEvent>) => {
+    const state = useCinemaStore.getState()
+    if (state.viewMode === 'seat' || state.isTransitioningCamera) return
+    e.stopPropagation()
+    const start = pointerDownPosRef.current
+    if (start) {
+      const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y)
+      if (dist > DRAG_THRESHOLD_PX) {
+        return
       }
-      if (isBooked) return
-      toggleSelectSeat(seatId)
-      setActiveSeat(seatId)
-    },
-    [toggleSelectSeat, setActiveSeat],
-  )
+    }
+    if (state.bookedSeatIds.includes(seatId)) return
+    state.toggleSelectSeat(seatId)
+    state.setActiveSeat(seatId)
+  }, [])
 
-  const handleDoubleClick = useCallback(
-    (seatId: string, isBooked: boolean, e: ThreeEvent<MouseEvent>) => {
-      const state = useCinemaStore.getState()
-      if (state.viewMode === 'seat' || isBooked) return
-      e.stopPropagation()
-      if (!state.selectedSeatIds.includes(seatId)) {
-        toggleSelectSeat(seatId)
-      }
-      setActiveSeat(seatId)
-      enterSeatView(seatId)
-    },
-    [toggleSelectSeat, setActiveSeat, enterSeatView],
-  )
+  const handleDoubleClick = useCallback((seatId: string, e: ThreeEvent<MouseEvent>) => {
+    const state = useCinemaStore.getState()
+    if (
+      state.viewMode === 'seat' ||
+      state.isTransitioningCamera ||
+      state.bookedSeatIds.includes(seatId)
+    ) {
+      return
+    }
+    e.stopPropagation()
+    if (!state.selectedSeatIds.includes(seatId)) {
+      state.toggleSelectSeat(seatId)
+    }
+    state.setActiveSeat(seatId)
+    state.enterSeatView(seatId)
+  }, [])
 
-  // Shared single movable amber accent PointLight lifted high & gentle so seats never bleach yellow
+  // Shared single movable amber accent PointLight (zero React re-renders, clamped damp)
   useFrame((_, delta) => {
     const light = accentLightRef.current
     if (!light) return
 
+    const dt = Math.min(delta, 0.05)
+    const state = useCinemaStore.getState()
+
     let focusSeatId: string | null = null
     let targetIntensity = 0
 
-    if (activeSeatId && selectedSeatIds.includes(activeSeatId)) {
-      focusSeatId = activeSeatId
-      targetIntensity = lightsDimmed ? 0.9 : 1.4
-    } else if (selectedSeatIds.length > 0) {
-      focusSeatId = selectedSeatIds[selectedSeatIds.length - 1]
-      targetIntensity = lightsDimmed ? 0.9 : 1.4
+    if (state.activeSeatId && state.selectedSeatIds.includes(state.activeSeatId)) {
+      focusSeatId = state.activeSeatId
+      targetIntensity = state.lightsDimmed ? 0.9 : 1.4
+    } else if (state.selectedSeatIds.length > 0) {
+      focusSeatId = state.selectedSeatIds[state.selectedSeatIds.length - 1]
+      targetIntensity = state.lightsDimmed ? 0.9 : 1.4
     } else if (
-      viewMode === 'overview' &&
-      hoveredSeatId &&
-      !bookedSeatIds.includes(hoveredSeatId)
+      state.viewMode === 'overview' &&
+      state.hoveredSeatId &&
+      !state.bookedSeatIds.includes(state.hoveredSeatId)
     ) {
-      focusSeatId = hoveredSeatId
+      focusSeatId = state.hoveredSeatId
       targetIntensity = 1.0
     }
 
-    const lerpRate = Math.min(1, delta * 8.0)
     if (focusSeatId) {
       const targetSeat = SEAT_MAP[focusSeatId]
       if (targetSeat) {
         const [tx, ty, tz] = targetSeat.position
-        light.position.x = THREE.MathUtils.lerp(light.position.x, tx, lerpRate)
-        light.position.y = THREE.MathUtils.lerp(light.position.y, ty + 1.55, lerpRate)
-        light.position.z = THREE.MathUtils.lerp(light.position.z, tz - 0.65, lerpRate)
+        light.position.x = THREE.MathUtils.damp(light.position.x, tx, 8, dt)
+        light.position.y = THREE.MathUtils.damp(light.position.y, ty + 1.55, 8, dt)
+        light.position.z = THREE.MathUtils.damp(light.position.z, tz - 0.65, 8, dt)
       }
     }
 
-    light.intensity = THREE.MathUtils.lerp(light.intensity, targetIntensity, lerpRate)
+    light.intensity = THREE.MathUtils.damp(light.intensity, targetIntensity, 8, dt)
   })
 
   return (
@@ -170,34 +155,17 @@ export function SeatingGrid() {
         position={[0, 2.5, 2.5]}
       />
 
-      {SEATS.map((seat) => {
-        const isBooked = bookedSeatIds.includes(seat.id)
-        const isSelected = selectedSeatIds.includes(seat.id)
-        const isActive = activeSeatId === seat.id && isSelected
-        const isHovered = viewMode === 'overview' && hoveredSeatId === seat.id && !isBooked
-        const hideBackForSeatedCamera =
-          (viewMode === 'seat' && !isTransitioningCamera && activeSeatId === seat.id) ||
-          exitingHiddenSeatId === seat.id
-
-        return (
-          <ReclinerSeat
-            key={seat.id}
-            seat={seat}
-            isBooked={isBooked}
-            isSelected={isSelected}
-            isActive={isActive}
-            isHovered={isHovered}
-            highlightedTier={highlightedTier}
-            lightsDimmed={lightsDimmed}
-            hideBackForSeatedCamera={hideBackForSeatedCamera}
-            onPointerDown={handlePointerDown}
-            onPointerOver={handlePointerOver}
-            onPointerOut={handlePointerOut}
-            onClick={handleClick}
-            onDoubleClick={handleDoubleClick}
-          />
-        )
-      })}
+      {SEATS.map((seat) => (
+        <ReclinerSeat
+          key={seat.id}
+          seat={seat}
+          onPointerDown={handlePointerDown}
+          onPointerOver={handlePointerOver}
+          onPointerOut={handlePointerOut}
+          onClick={handleClick}
+          onDoubleClick={handleDoubleClick}
+        />
+      ))}
     </group>
   )
 }

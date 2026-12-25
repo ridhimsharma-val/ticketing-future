@@ -1,6 +1,6 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
 import { useCinemaStore } from '../../store/useCinemaStore'
@@ -10,6 +10,19 @@ import { MovieScreen } from './MovieScreen'
 import { SeatingGrid } from './SeatingGrid'
 import { WallSconces } from './WallSconces'
 
+function ShadowBakeOnce() {
+  const gl = useThree((state) => state.gl)
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      gl.shadowMap.needsUpdate = true
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [gl])
+
+  return null
+}
+
 function BaseRoomLighting() {
   const lightsDimmed = useCinemaStore((state) => state.lightsDimmed)
   const hemiRef = useRef<THREE.HemisphereLight>(null)
@@ -18,12 +31,9 @@ function BaseRoomLighting() {
   const factorRef = useRef(lightsDimmed ? 0 : 1)
 
   useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05)
     const target = lightsDimmed ? 0 : 1
-    factorRef.current = THREE.MathUtils.lerp(
-      factorRef.current,
-      target,
-      Math.min(1, delta * 3.0),
-    )
+    factorRef.current = THREE.MathUtils.damp(factorRef.current, target, 3.0, dt)
     const f = factorRef.current
 
     if (hemiRef.current) {
@@ -78,7 +88,7 @@ export function CinemaCanvas() {
     <div className="h-full w-full bg-[#070709]">
       <Canvas
         shadows="percentage"
-        dpr={[1, 1.75]}
+        dpr={[1, 1.5]}
         camera={{ position: [0, 5.55, -5.85], fov: 58, near: 0.04, far: 100 }}
         gl={{
           antialias: true,
@@ -89,6 +99,8 @@ export function CinemaCanvas() {
         onCreated={({ gl }) => {
           gl.shadowMap.enabled = true
           gl.shadowMap.type = THREE.PCFShadowMap
+          gl.shadowMap.autoUpdate = false
+          gl.shadowMap.needsUpdate = true
         }}
       >
         <color attach="background" args={['#070709']} />
@@ -140,6 +152,7 @@ export function CinemaCanvas() {
           />
         </Environment>
 
+        <ShadowBakeOnce />
         <BaseRoomLighting />
         <AuditoriumShell />
         <WallSconces />

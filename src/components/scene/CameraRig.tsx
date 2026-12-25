@@ -5,6 +5,7 @@ import { OrbitControls } from '@react-three/drei'
 import gsap from 'gsap'
 import { ROOM, SEAT_EYE_HEIGHT, SEAT_MAP } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
+import { interactionState } from '../../three/interactionState'
 
 const POSE_A = {
   pos: [0, 5.55, -5.85] as const,
@@ -21,14 +22,19 @@ const POSE_B = {
 const SEAT_ORBIT_RADIUS = 0.08
 const SEAT_FOV = 64
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
+
 function applyOverviewLimits(controls: ComponentRef<typeof OrbitControls>) {
   controls.enablePan = false
   controls.enableZoom = true
   controls.minDistance = 2.8
-  controls.maxDistance = 11.8
-  controls.minPolarAngle = 0.28
-  controls.maxPolarAngle = Math.PI * 0.49
-  controls.rotateSpeed = 0.7
+  controls.maxDistance = 9.6
+  controls.minPolarAngle = 0.32
+  controls.maxPolarAngle = Math.PI * 0.47
+  controls.rotateSpeed = 0.62
 }
 
 function applySeatLimits(controls: ComponentRef<typeof OrbitControls>) {
@@ -46,12 +52,12 @@ function computeSeatedPose(seatId: string) {
   const [sx, floorY, sz] = seat.position
   const eye = new THREE.Vector3(sx, floorY + SEAT_EYE_HEIGHT, sz + 0.02)
   const lookDir = new THREE.Vector3(
-    0 - eye.x,
+    -eye.x,
     ROOM.screenCenterY - eye.y,
     ROOM.screenZ - eye.z,
   ).normalize()
   const camEnd = eye.clone().sub(lookDir.clone().multiplyScalar(SEAT_ORBIT_RADIUS))
-  return { sx, floorY, sz, camEnd, targetEnd: eye }
+  return { sx, floorY, sz, eye, lookDir, camEnd }
 }
 
 export function CameraRig() {
@@ -59,7 +65,6 @@ export function CameraRig() {
 
   const viewMode = useCinemaStore((state) => state.viewMode)
   const activeSeatId = useCinemaStore((state) => state.activeSeatId)
-  const isTransitioningCamera = useCinemaStore((state) => state.isTransitioningCamera)
   const setTransitioningCamera = useCinemaStore((state) => state.setTransitioningCamera)
 
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
@@ -69,6 +74,11 @@ export function CameraRig() {
   const introCompletedRef = useRef(false)
   const introMutatingTierRef = useRef(false)
 
+  // Reusable scratch PerspectiveCamera (-Z forward convention matches camera.lookAt!)
+  const tempObjRef = useRef(new THREE.PerspectiveCamera())
+  const qTempRef = useRef(new THREE.Quaternion())
+  const pointScratchRef = useRef(new THREE.Vector3())
+
   const savedOverviewRef = useRef({
     pos: new THREE.Vector3(...POSE_B.pos),
     target: new THREE.Vector3(...POSE_B.target),
@@ -76,6 +86,18 @@ export function CameraRig() {
   })
   const prevViewModeRef = useRef<'overview' | 'seat'>('overview')
   const prevSeatIdRef = useRef<string | null>(null)
+
+  const handleOrbitStart = () => {
+    interactionState.isOrbitDragging = true
+    document.body.style.cursor = 'auto'
+    if (useCinemaStore.getState().hoveredSeatId !== null) {
+      useCinemaStore.getState().setHoveredSeat(null)
+    }
+  }
+
+  const handleOrbitEnd = () => {
+    interactionState.isOrbitDragging = false
+  }
 
   // Opening overhead establishing intro with subtle Executive tier wave -> Pose B
   useEffect(() => {
@@ -113,7 +135,6 @@ export function CameraRig() {
     domEl.addEventListener('pointerdown', cancelIntro, { passive: true })
     domEl.addEventListener('wheel', cancelIntro, { passive: true })
 
-    // Cancel intro if user clicks a seat or tier pill during intro
     const unsubscribe = useCinemaStore.subscribe((state, prevState) => {
       if (!introActiveRef.current) return
       const tierChangedByUser =
@@ -135,6 +156,7 @@ export function CameraRig() {
       tz: POSE_A.target[2],
       fov: POSE_A.fov,
     }
+    let lastFov = POSE_A.fov
 
     const tl = gsap.timeline({
       onComplete: () => {
@@ -185,8 +207,11 @@ export function CameraRig() {
           if (introCancelledRef.current) return
           perspCam.position.set(camProxy.px, camProxy.py, camProxy.pz)
           controls.target.set(camProxy.tx, camProxy.ty, camProxy.tz)
-          perspCam.fov = camProxy.fov
-          perspCam.updateProjectionMatrix()
+          if (Math.abs(camProxy.fov - lastFov) > 0.001) {
+            perspCam.fov = camProxy.fov
+            perspCam.updateProjectionMatrix()
+            lastFov = camProxy.fov
+          }
           perspCam.lookAt(controls.target)
         },
       },
@@ -204,10 +229,11 @@ export function CameraRig() {
         timelineRef.current = null
       }
       introActiveRef.current = false
+      interactionState.isOrbitDragging = false
     }
   }, [getThree, setTransitioningCamera])
 
-  // Mode transitions: overview <-> seat (2-beat swoop-in), seat-to-seat hop, and smooth exit
+  // Continuous CatmullRomCurve3 + overlapping quaternion slerp transitions
   useEffect(() => {
     const controls = controlsRef.current
     if (!controls) return
@@ -222,8 +248,10 @@ export function CameraRig() {
     }
 
     const perspCam = getThree().camera as THREE.PerspectiveCamera
+    const tempObj = tempObjRef.current
+    const qTemp = qTempRef.current
+    const pointScratch = pointScratchRef.current
 
-    // Cancel intro immediately on any view transition
     introCancelledRef.current = true
     introCompletedRef.current = true
     introActiveRef.current = false
@@ -234,6 +262,17 @@ export function CameraRig() {
 
     if (viewMode === 'seat' && activeSeatId && SEAT_MAP[activeSeatId]) {
       const pose = computeSeatedPose(activeSeatId)
+      const qStart = perspCam.quaternion.clone()
+      const startFov = perspCam.fov
+      let lastFov = startFov
+
+      // End quaternion looking straight along lookDir toward screen center
+      tempObj.position.copy(pose.camEnd)
+      tempObj.lookAt(0, ROOM.screenCenterY, ROOM.screenZ)
+      const qEnd = tempObj.quaternion.clone()
+
+      controls.enabled = false
+      setTransitioningCamera(true)
 
       if (prevMode === 'overview') {
         savedOverviewRef.current = {
@@ -243,38 +282,31 @@ export function CameraRig() {
         }
 
         const sideSign = pose.sx >= 0 ? -1 : 1
-        const beat1Pos = new THREE.Vector3(
-          THREE.MathUtils.clamp(pose.sx + sideSign * 0.52, -4.6, 4.6),
-          THREE.MathUtils.clamp(pose.floorY + 1.82, 0.9, 5.7),
-          THREE.MathUtils.clamp(pose.sz - 2.05, -6.8, 8.9),
+        const p0 = perspCam.position.clone()
+        const p1 = new THREE.Vector3(
+          THREE.MathUtils.clamp(pose.sx + sideSign * 1.15, -4.55, 4.55),
+          THREE.MathUtils.clamp(pose.floorY + 2.25, 1.0, 5.65),
+          THREE.MathUtils.clamp(pose.sz - 2.35, -6.7, 8.8),
         )
-        const beat1Target = new THREE.Vector3(pose.sx, pose.floorY + 0.68, pose.sz)
+        const p2 = new THREE.Vector3(
+          THREE.MathUtils.clamp(pose.sx + sideSign * 0.45, -4.55, 4.55),
+          THREE.MathUtils.clamp(pose.floorY + 1.56, pose.floorY + 1.42, 5.65),
+          THREE.MathUtils.clamp(pose.sz - 0.58, -6.5, 8.9),
+        )
+        const posCurve = new THREE.CatmullRomCurve3([p0, p1, p2, pose.camEnd], false, 'centripetal', 0.5)
 
-        controls.enabled = false
-        setTransitioningCamera(true)
+        // Mid quaternion calmly revealing tufted backrest + dual cup holders from P1
+        tempObj.position.copy(p1)
+        tempObj.lookAt(pose.sx, pose.floorY + 0.72, pose.sz)
+        const qMid = tempObj.quaternion.clone()
 
-        const proxy = {
-          px: perspCam.position.x,
-          py: perspCam.position.y,
-          pz: perspCam.position.z,
-          tx: controls.target.x,
-          ty: controls.target.y,
-          tz: controls.target.z,
-          fov: perspCam.fov,
-        }
-
-        const syncCamera = () => {
-          perspCam.position.set(proxy.px, proxy.py, proxy.pz)
-          perspCam.fov = proxy.fov
-          perspCam.updateProjectionMatrix()
-          perspCam.lookAt(proxy.tx, proxy.ty, proxy.tz)
-        }
-
+        const progress = { u: 0 }
         const tl = gsap.timeline({
           onComplete: () => {
             timelineRef.current = null
             perspCam.position.copy(pose.camEnd)
-            controls.target.copy(pose.targetEnd)
+            perspCam.quaternion.copy(qEnd)
+            controls.target.copy(pose.eye)
             perspCam.fov = SEAT_FOV
             perspCam.updateProjectionMatrix()
             applySeatLimits(controls)
@@ -284,52 +316,45 @@ export function CameraRig() {
           },
         })
 
-        tl.to(proxy, {
-          px: beat1Pos.x,
-          py: beat1Pos.y,
-          pz: beat1Pos.z,
-          tx: beat1Target.x,
-          ty: beat1Target.y,
-          tz: beat1Target.z,
-          fov: 48,
-          duration: 0.95,
+        tl.to(progress, {
+          u: 1,
+          duration: 1.65,
           ease: 'power2.inOut',
-          onUpdate: syncCamera,
-        })
+          onUpdate: () => {
+            const u = progress.u
+            posCurve.getPoint(u, pointScratch)
+            perspCam.position.copy(pointScratch)
 
-        tl.to(proxy, {
-          px: pose.camEnd.x,
-          py: pose.camEnd.y,
-          pz: pose.camEnd.z,
-          tx: pose.targetEnd.x,
-          ty: pose.targetEnd.y,
-          tz: pose.targetEnd.z,
-          fov: SEAT_FOV,
-          duration: 0.9,
-          ease: 'power3.inOut',
-          onUpdate: syncCamera,
+            // Continuous overlapping quaternion slerp (zero pause or last-frame whip)
+            const t1 = smoothstep(0.0, 0.52, u)
+            const t2 = smoothstep(0.28, 1.0, u)
+            qTemp.slerpQuaternions(qStart, qMid, t1)
+            perspCam.quaternion.slerpQuaternions(qTemp, qEnd, t2)
+
+            const nextFov = THREE.MathUtils.lerp(startFov, SEAT_FOV, u)
+            if (Math.abs(nextFov - lastFov) > 0.001) {
+              perspCam.fov = nextFov
+              perspCam.updateProjectionMatrix()
+              lastFov = nextFov
+            }
+          },
         })
 
         timelineRef.current = tl
       } else {
-        controls.enabled = false
-        setTransitioningCamera(true)
+        // Smooth seat-to-seat arc glide at eye level
+        const p0 = perspCam.position.clone()
+        const mid = p0.clone().lerp(pose.camEnd, 0.5)
+        mid.y = Math.max(p0.y, pose.camEnd.y) + 0.18
+        const posCurve = new THREE.CatmullRomCurve3([p0, mid, pose.camEnd], false, 'centripetal', 0.5)
 
-        const proxy = {
-          px: perspCam.position.x,
-          py: perspCam.position.y,
-          pz: perspCam.position.z,
-          tx: controls.target.x,
-          ty: controls.target.y,
-          tz: controls.target.z,
-          fov: perspCam.fov,
-        }
-
+        const progress = { u: 0 }
         const tl = gsap.timeline({
           onComplete: () => {
             timelineRef.current = null
             perspCam.position.copy(pose.camEnd)
-            controls.target.copy(pose.targetEnd)
+            perspCam.quaternion.copy(qEnd)
+            controls.target.copy(pose.eye)
             perspCam.fov = SEAT_FOV
             perspCam.updateProjectionMatrix()
             applySeatLimits(controls)
@@ -339,21 +364,21 @@ export function CameraRig() {
           },
         })
 
-        tl.to(proxy, {
-          px: pose.camEnd.x,
-          py: pose.camEnd.y,
-          pz: pose.camEnd.z,
-          tx: pose.targetEnd.x,
-          ty: pose.targetEnd.y,
-          tz: pose.targetEnd.z,
-          fov: SEAT_FOV,
-          duration: 0.8,
+        tl.to(progress, {
+          u: 1,
+          duration: 0.85,
           ease: 'power2.inOut',
           onUpdate: () => {
-            perspCam.position.set(proxy.px, proxy.py, proxy.pz)
-            perspCam.fov = proxy.fov
-            perspCam.updateProjectionMatrix()
-            perspCam.lookAt(proxy.tx, proxy.ty, proxy.tz)
+            const u = progress.u
+            posCurve.getPoint(u, pointScratch)
+            perspCam.position.copy(pointScratch)
+            perspCam.quaternion.slerpQuaternions(qStart, qEnd, smoothstep(0, 1, u))
+            const nextFov = THREE.MathUtils.lerp(startFov, SEAT_FOV, u)
+            if (Math.abs(nextFov - lastFov) > 0.001) {
+              perspCam.fov = nextFov
+              perspCam.updateProjectionMatrix()
+              lastFov = nextFov
+            }
           },
         })
 
@@ -364,30 +389,41 @@ export function CameraRig() {
 
     if (prevMode === 'seat' && viewMode === 'overview') {
       const dest = savedOverviewRef.current
+      const qStart = perspCam.quaternion.clone()
+      const startFov = perspCam.fov
+      let lastFov = startFov
+
+      tempObj.position.copy(dest.pos)
+      tempObj.lookAt(dest.target)
+      const qEnd = tempObj.quaternion.clone()
+
+      const p0 = perspCam.position.clone()
+      const originSeat = prevSeatId ? SEAT_MAP[prevSeatId] : null
+      const curvePoints: THREE.Vector3[] = [p0]
+      if (originSeat) {
+        const [sx, floorY, sz] = originSeat.position
+        const sideSign = sx >= 0 ? -1 : 1
+        curvePoints.push(
+          new THREE.Vector3(
+            THREE.MathUtils.clamp(sx + sideSign * 0.45, -4.55, 4.55),
+            THREE.MathUtils.clamp(floorY + 2.25, 1.0, 5.65),
+            THREE.MathUtils.clamp(sz - 0.95, -6.5, 8.8),
+          ),
+        )
+      }
+      curvePoints.push(dest.pos.clone())
+
+      const posCurve = new THREE.CatmullRomCurve3(curvePoints, false, 'centripetal', 0.5)
+
       controls.enabled = false
       setTransitioningCamera(true)
 
-      const proxy = {
-        px: perspCam.position.x,
-        py: perspCam.position.y,
-        pz: perspCam.position.z,
-        tx: controls.target.x,
-        ty: controls.target.y,
-        tz: controls.target.z,
-        fov: perspCam.fov,
-      }
-
-      const syncCamera = () => {
-        perspCam.position.set(proxy.px, proxy.py, proxy.pz)
-        perspCam.fov = proxy.fov
-        perspCam.updateProjectionMatrix()
-        perspCam.lookAt(proxy.tx, proxy.ty, proxy.tz)
-      }
-
+      const progress = { u: 0 }
       const tl = gsap.timeline({
         onComplete: () => {
           timelineRef.current = null
           perspCam.position.copy(dest.pos)
+          perspCam.quaternion.copy(qEnd)
           controls.target.copy(dest.target)
           perspCam.fov = dest.fov
           perspCam.updateProjectionMatrix()
@@ -398,69 +434,38 @@ export function CameraRig() {
         },
       })
 
-      const originSeat = prevSeatId ? SEAT_MAP[prevSeatId] : null
-      if (originSeat) {
-        const [sx, floorY, sz] = originSeat.position
-        const sideSign = sx >= 0 ? -1 : 1
-        const liftPos = new THREE.Vector3(
-          THREE.MathUtils.clamp(sx + sideSign * 0.45, -4.6, 4.6),
-          THREE.MathUtils.clamp(floorY + 2.35, 1.0, 5.7),
-          THREE.MathUtils.clamp(sz - 1.55, -6.8, 8.9),
-        )
-        const liftTarget = new THREE.Vector3(sx, floorY + 0.72, sz)
+      tl.to(progress, {
+        u: 1,
+        duration: 1.35,
+        ease: 'power2.inOut',
+        onUpdate: () => {
+          const u = progress.u
+          posCurve.getPoint(u, pointScratch)
+          perspCam.position.copy(pointScratch)
+          perspCam.quaternion.slerpQuaternions(qStart, qEnd, smoothstep(0, 1, u))
 
-        // Beat 1: lift smoothly UP above headrests so exit never slices cushions
-        tl.to(proxy, {
-          px: liftPos.x,
-          py: liftPos.y,
-          pz: liftPos.z,
-          tx: liftTarget.x,
-          ty: liftTarget.y,
-          tz: liftTarget.z,
-          fov: 52,
-          duration: 0.48,
-          ease: 'power2.out',
-          onUpdate: syncCamera,
-        })
-
-        // Beat 2: glide cleanly to saved overview pose
-        tl.to(proxy, {
-          px: dest.pos.x,
-          py: dest.pos.y,
-          pz: dest.pos.z,
-          tx: dest.target.x,
-          ty: dest.target.y,
-          tz: dest.target.z,
-          fov: dest.fov,
-          duration: 0.87,
-          ease: 'power3.inOut',
-          onUpdate: syncCamera,
-        })
-      } else {
-        tl.to(proxy, {
-          px: dest.pos.x,
-          py: dest.pos.y,
-          pz: dest.pos.z,
-          tx: dest.target.x,
-          ty: dest.target.y,
-          tz: dest.target.z,
-          fov: dest.fov,
-          duration: 1.35,
-          ease: 'power3.inOut',
-          onUpdate: syncCamera,
-        })
-      }
+          const nextFov = THREE.MathUtils.lerp(startFov, dest.fov, u)
+          if (Math.abs(nextFov - lastFov) > 0.001) {
+            perspCam.fov = nextFov
+            perspCam.updateProjectionMatrix()
+            lastFov = nextFov
+          }
+        },
+      })
 
       timelineRef.current = tl
     }
   }, [viewMode, activeSeatId, getThree, setTransitioningCamera])
 
-  // Keep overview camera strictly inside the auditorium walls & ceiling slab
-  useFrame((state) => {
-    if (viewMode === 'overview' && !isTransitioningCamera && !introActiveRef.current) {
-      state.camera.position.x = THREE.MathUtils.clamp(state.camera.position.x, -4.65, 4.65)
-      state.camera.position.y = THREE.MathUtils.clamp(state.camera.position.y, 0.85, 5.75)
-      state.camera.position.z = THREE.MathUtils.clamp(state.camera.position.z, -7.0, 9.1)
+  // Soft target bounds only (never hard-clamping camera.position during OrbitControls damping)
+  useFrame(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    if (viewMode === 'overview' && !useCinemaStore.getState().isTransitioningCamera && !introActiveRef.current) {
+      const t = controls.target
+      t.x = THREE.MathUtils.clamp(t.x, -2.2, 2.2)
+      t.y = THREE.MathUtils.clamp(t.y, 0.5, 2.0)
+      t.z = THREE.MathUtils.clamp(t.z, -3.5, 5.0)
     }
   })
 
@@ -469,15 +474,17 @@ export function CameraRig() {
       ref={controlsRef}
       makeDefault
       enableDamping
-      dampingFactor={0.075}
+      dampingFactor={0.085}
       enablePan={false}
       enableZoom
       minDistance={2.8}
-      maxDistance={11.8}
-      minPolarAngle={0.28}
-      maxPolarAngle={Math.PI * 0.49}
-      rotateSpeed={0.7}
+      maxDistance={9.6}
+      minPolarAngle={0.32}
+      maxPolarAngle={Math.PI * 0.47}
+      rotateSpeed={0.62}
       target={[...POSE_A.target]}
+      onStart={handleOrbitStart}
+      onEnd={handleOrbitEnd}
     />
   )
 }

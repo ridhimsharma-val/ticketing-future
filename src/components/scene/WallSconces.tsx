@@ -38,12 +38,9 @@ export function WallSconces() {
   }, [lensMaterial])
 
   useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05)
     const target = lightsDimmed ? 0 : 1
-    currentFactor.current = THREE.MathUtils.lerp(
-      currentFactor.current,
-      target,
-      Math.min(1, delta * 3.0),
-    )
+    currentFactor.current = THREE.MathUtils.damp(currentFactor.current, target, 3.0, dt)
     const f = currentFactor.current
 
     if (lensMaterialRef.current) {
