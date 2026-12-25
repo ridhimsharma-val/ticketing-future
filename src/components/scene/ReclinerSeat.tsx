@@ -9,23 +9,23 @@ import {
   getSharedSeatMaterials,
 } from '../../three/seatResources'
 
-// Rich, saturated ACES-calibrated leather palettes
-const COL_IDLE = new THREE.Color('#6A1E25')
-const EMI_IDLE = new THREE.Color('#1E060A')
+// Poltrona Frau / CinemaTech ACES-calibrated full-grain leather palette
+const COL_IDLE = new THREE.Color('#681D24') // Deep Oxblood / Merlot
+const EMI_IDLE = new THREE.Color('#1B0609')
 
-const COL_HOVER = new THREE.Color('#A83E14')
-const EMI_HOVER = new THREE.Color('#C24E10')
+const COL_HOVER = new THREE.Color('#9E3B16') // Warm saddle-copper
+const EMI_HOVER = new THREE.Color('#BD4C0E')
 
-const COL_SELECTED = new THREE.Color('#BF520E')
-const EMI_SELECTED = new THREE.Color('#A83B04')
+const COL_SELECTED = new THREE.Color('#C45614') // Saturated cognac / burnt-amber
+const EMI_SELECTED = new THREE.Color('#9A3A06')
 
-const COL_BOOKED = new THREE.Color('#39343E')
+const COL_BOOKED = new THREE.Color('#34303A') // Rich charcoal-espresso slate
 const EMI_NONE = new THREE.Color('#000000')
 
-const COL_TIER_BOOST = new THREE.Color('#8E2E36')
-const EMI_TIER_BOOST = new THREE.Color('#B85538')
+const COL_TIER_BOOST = new THREE.Color('#8A2A32') // Warm ruby-burgundy
+const EMI_TIER_BOOST = new THREE.Color('#A6482E')
 
-const COL_TIER_DIM = new THREE.Color('#321418')
+const COL_TIER_DIM = new THREE.Color('#301318') // Deep claret
 const EMI_TIER_DIM = new THREE.Color('#080204')
 
 function dampColor(current: THREE.Color, target: THREE.Color, lambda: number, dt: number) {
@@ -63,17 +63,20 @@ function ReclinerSeatComponent({
     [seat.position],
   )
 
+  // Only upholstery cushions animate state; walnut, brass, armrests & seams stay crisp dark luxury
   const leatherMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#6A1E25',
-        emissive: '#1E060A',
-        emissiveIntensity: 0.14,
+        color: '#681D24',
+        emissive: '#1B0609',
+        emissiveIntensity: 0.1,
+        map: leatherTex.map,
         bumpMap: leatherTex.bumpMap,
-        bumpScale: 0.0095,
+        bumpScale: 0.011,
         roughnessMap: leatherTex.roughnessMap,
-        roughness: 0.72,
+        roughness: 0.88,
         metalness: 0.12,
+        envMapIntensity: 1.35,
       }),
     [leatherTex],
   )
@@ -98,41 +101,40 @@ function ReclinerSeatComponent({
     const state = useCinemaStore.getState()
     const isBooked = state.bookedSeatIds.includes(seat.id)
     const isSelected = state.selectedSeatIds.includes(seat.id)
-    const isActive = state.activeSeatId === seat.id && isSelected
     const isHovered = state.viewMode === 'overview' && state.hoveredSeatId === seat.id && !isBooked
     const { highlightedTier, lightsDimmed } = state
 
     let targetColor = COL_IDLE
     let targetEmissive = EMI_IDLE
-    let targetEmissiveIntensity = lightsDimmed ? 0.06 : 0.14
-    let targetRoughness = 0.72
+    let targetEmissiveIntensity = lightsDimmed ? 0.05 : 0.1
+    let targetRoughness = 0.88
 
     if (isBooked) {
       targetColor = COL_BOOKED
       targetEmissive = EMI_NONE
       targetEmissiveIntensity = 0.0
-      targetRoughness = 0.88
-    } else if (isSelected || isActive) {
+      targetRoughness = 0.94
+    } else if (isSelected) {
       targetColor = COL_SELECTED
       targetEmissive = EMI_SELECTED
-      targetEmissiveIntensity = lightsDimmed ? 0.3 : 0.24
-      targetRoughness = 0.68
+      targetEmissiveIntensity = lightsDimmed ? 0.26 : 0.2
+      targetRoughness = 0.84
     } else if (isHovered) {
       targetColor = COL_HOVER
       targetEmissive = EMI_HOVER
-      targetEmissiveIntensity = 0.2
-      targetRoughness = 0.7
+      targetEmissiveIntensity = 0.18
+      targetRoughness = 0.84
     } else if (highlightedTier !== 'all') {
       if (seat.tier === highlightedTier) {
         targetColor = COL_TIER_BOOST
         targetEmissive = EMI_TIER_BOOST
-        targetEmissiveIntensity = lightsDimmed ? 0.06 : 0.08
-        targetRoughness = 0.72
+        targetEmissiveIntensity = lightsDimmed ? 0.05 : 0.07
+        targetRoughness = 0.86
       } else {
         targetColor = COL_TIER_DIM
         targetEmissive = EMI_TIER_DIM
         targetEmissiveIntensity = 0.01
-        targetRoughness = 0.84
+        targetRoughness = 0.94
       }
     }
 
@@ -182,169 +184,261 @@ function ReclinerSeatComponent({
       onClick={(e) => onClick(seat.id, e)}
       onDoubleClick={(e) => onDoubleClick(seat.id, e)}
     >
-      {/* 1. Pedestal Base (flush to local y = 0) */}
+      {/* Ground Contact AO Shadow Footprint (grounds chair heavily on carpet) */}
+      <mesh
+        geometry={geoms.contactAO}
+        material={sharedMats.contactAO}
+        position={[0, 0.005, 0.01]}
+        rotation={[-Math.PI * 0.5, 0, 0]}
+      />
+
+      {/* 1. Powder-Coated Steel Plinth & Brushed Champagne-Brass Kickband */}
       <mesh
         geometry={geoms.plinth}
-        material={sharedMats.metalBase}
+        material={sharedMats.steelPlinth}
         position={[0, 0.018, 0.02]}
         receiveShadow
       />
       <mesh
-        geometry={geoms.riserSkirt}
-        material={sharedMats.metalBase}
-        position={[0, 0.16, 0.05]}
+        geometry={geoms.plinthKickband}
+        material={sharedMats.champagneBrass}
+        position={[0, 0.012, 0.02]}
       />
       <mesh
-        geometry={geoms.plinthTrim}
-        material={sharedMats.rearBronzeTrim}
-        position={[0, 0.05, 0.305]}
+        geometry={geoms.riserSkirt}
+        material={sharedMats.steelPlinth}
+        position={[0, 0.16, 0.05]}
       />
 
-      {/* 2. Left & Right Armrest Consoles with Dual Recessed Cup Holders */}
+      {/* 2. Bespoke Tapered Armrest Consoles: Obsidian Leather, Smoked Walnut & Brass Dual Cup Tray */}
       {([-1, 1] as const).map((side) => {
-        const armX = side * 0.355
+        const armX = side * 0.358
         return (
           <group key={`arm-${side}`}>
+            {/* Matte obsidian leather console body */}
             <mesh
               geometry={geoms.armrestBody}
-              material={sharedMats.armrestShell}
-              position={[armX, 0.3, 0.0]}
+              material={sharedMats.obsidianLeather}
+              position={[armX, 0.29, 0.0]}
               castShadow
               receiveShadow
             />
+            {/* Raised plush stitched leather top elbow pad tapering slightly at rear */}
             <mesh
               geometry={geoms.armrestPad}
-              material={sharedMats.armrestPad}
-              position={[armX, 0.608, 0.12]}
+              material={sharedMats.obsidianLeather}
+              position={[armX, 0.598, 0.135]}
+              rotation={[0.04, 0, 0]}
               receiveShadow
             />
-            {([-0.275, -0.155] as const).map((cupZ) => (
-              <group key={`cup-${side}-${cupZ}`} position={[armX, 0.6, cupZ]}>
+
+            {/* Smoked walnut veneer front fascia */}
+            <mesh
+              geometry={geoms.armrestFrontWalnut}
+              material={sharedMats.walnutVeneer}
+              position={[armX, 0.29, -0.358]}
+            />
+            {/* Smoked walnut veneer outer side inlay panel */}
+            <mesh
+              geometry={geoms.armrestSideWalnut}
+              material={sharedMats.walnutVeneer}
+              position={[side * 0.438, 0.32, 0.02]}
+            />
+            {/* Dark-bronze lower side-rail fastener trim */}
+            <mesh
+              geometry={geoms.armrestSideRail}
+              material={sharedMats.darkBronze}
+              position={[side * 0.439, 0.11, 0.0]}
+            />
+
+            {/* Unified precision-milled champagne-brass dual cup-holder bezel plate */}
+            <mesh
+              geometry={geoms.cupTrayPlate}
+              material={sharedMats.champagneBrass}
+              position={[armX, 0.583, -0.205]}
+            />
+            {/* Twin real recessed dark anodized wells with felt floors & delicate brass lip rings */}
+            {([-0.263, -0.147] as const).map((cupZ) => (
+              <group key={`cup-${side}-${cupZ}`} position={[armX, 0.583, cupZ]}>
                 <mesh
                   geometry={geoms.cupWell}
                   material={sharedMats.cupWell}
-                  position={[0, -0.004, 0]}
+                  position={[0, -0.001, 0]}
                 />
                 <mesh
-                  geometry={geoms.cupRing}
-                  material={sharedMats.brassTrim}
-                  position={[0, 0.004, 0]}
+                  geometry={geoms.cupFelt}
+                  material={sharedMats.cupFelt}
+                  position={[0, -0.0005, 0]}
+                  rotation={[-Math.PI * 0.5, 0, 0]}
+                />
+                <mesh
+                  geometry={geoms.cupLip}
+                  material={sharedMats.champagneBrass}
+                  position={[0, 0.0085, 0]}
                   rotation={[Math.PI * 0.5, 0, 0]}
                 />
               </group>
             ))}
+
+            {/* Subtle warm courtesy armrest pin glow (whisper quiet, zero bloom glare) */}
+            <mesh
+              geometry={geoms.courtesyPin}
+              material={sharedMats.courtesyPin}
+              position={[side * 0.274, 0.19, -0.32]}
+            />
           </group>
         )
       })}
 
-      {/* Metallic pill-shaped recline control button bezel */}
+      {/* Tiny brushed-brass dual recline rocker switch tucked inside right armrest cheek */}
       <mesh
-        geometry={geoms.reclineButton}
-        material={sharedMats.reclineBtn}
-        position={[0.268, 0.5, -0.12]}
+        geometry={geoms.reclineSwitch}
+        material={sharedMats.champagneBrass}
+        position={[0.273, 0.49, -0.102]}
+      />
+      <mesh
+        geometry={geoms.reclineSwitch}
+        material={sharedMats.champagneBrass}
+        position={[0.273, 0.49, -0.136]}
       />
 
-      {/* 3. Contoured Seat Cushion, Thigh Bolster & Angled Footrest Apron (facing -Z) */}
+      {/* 3. Contoured Seat Pan, Curved Thigh Bolster & Gusseted Legrest (facing -Z) */}
       <mesh
         geometry={geoms.seatPan}
         material={leatherMat}
-        position={[0, 0.4, -0.02]}
-        rotation={[0.07, 0, 0]}
+        position={[0, 0.4, -0.01]}
+        rotation={[0.075, 0, 0]}
         castShadow
         receiveShadow
       />
       <mesh
         geometry={geoms.thighBolster}
         material={leatherMat}
-        position={[0, 0.415, -0.28]}
-        rotation={[0.16, 0, 0]}
+        position={[0, 0.415, -0.275]}
+        rotation={[0.18, 0, 0]}
         receiveShadow
+      />
+      <mesh
+        geometry={geoms.frontApronRail}
+        material={sharedMats.darkBronze}
+        position={[0, 0.34, -0.3]}
       />
       <mesh
         geometry={geoms.legRest}
         material={leatherMat}
-        position={[0, 0.23, -0.355]}
+        position={[0, 0.228, -0.352]}
         rotation={[-0.22, 0, 0]}
         receiveShadow
       />
+      <mesh
+        geometry={geoms.legRestGusset}
+        material={sharedMats.obsidianLeather}
+        position={[-0.258, 0.228, -0.34]}
+        rotation={[-0.22, 0, 0]}
+      />
+      <mesh
+        geometry={geoms.legRestGusset}
+        material={sharedMats.obsidianLeather}
+        position={[0.258, 0.228, -0.34]}
+        rotation={[-0.22, 0, 0]}
+      />
 
-      {/* 4. Reclined 4-Pillow Horizontal Stacked Backrest & Clean Rear Shell */}
+      {/* 4. Sculpted Ergonomic Backrest: 4 Tapered Pillows, Welting Cords, Side Wings & Walnut Rear Shell */}
       <group
         ref={backGroupRef}
         position={[0, 0.42, 0.21]}
         rotation={[0.21, 0, 0]}
       >
-        {/* 4. Lumbar Support Roll (tucked cleanly into seat pan crease) */}
+        {/* Rounded Lumbar Support Roll */}
         <mesh
           geometry={geoms.lumbarPillow}
           material={leatherMat}
-          position={[0, 0.085, -0.022]}
+          position={[0, 0.088, -0.024]}
           receiveShadow
         />
-        {/* Horizontal seam crease between Lumbar & Mid Back */}
+        {/* Piped dark-leather seam welting cord */}
         <mesh
-          geometry={geoms.hSeam}
-          material={sharedMats.seamDark}
-          position={[0, 0.162, -0.044]}
+          geometry={geoms.pipedSeamCord}
+          material={sharedMats.pipedSeam}
+          position={[0, 0.164, -0.048]}
+          rotation={[0, 0, Math.PI * 0.5]}
         />
 
-        {/* 3. Mid Back Pillow (deeper plush curve) */}
+        {/* Mid-Back Cushion */}
         <mesh
           geometry={geoms.midBackPillow}
           material={leatherMat}
-          position={[0, 0.242, -0.012]}
+          position={[0, 0.244, -0.01]}
           castShadow
           receiveShadow
         />
-        {/* Horizontal seam crease between Mid & Upper Back */}
         <mesh
-          geometry={geoms.hSeam}
-          material={sharedMats.seamDark}
-          position={[0, 0.328, -0.036]}
+          geometry={geoms.pipedSeamCord}
+          material={sharedMats.pipedSeam}
+          position={[0, 0.33, -0.044]}
+          rotation={[0, 0, Math.PI * 0.5]}
         />
 
-        {/* 2. Upper Back Pillow */}
+        {/* Broad Upper-Back / Shoulder Cushion */}
         <mesh
           geometry={geoms.upperBackPillow}
           material={leatherMat}
-          position={[0, 0.415, -0.006]}
+          position={[0, 0.418, -0.008]}
           castShadow
           receiveShadow
         />
-        {/* Horizontal seam crease between Upper Back & Headrest */}
         <mesh
-          geometry={geoms.hSeam}
-          material={sharedMats.seamDark}
-          position={[0, 0.502, -0.04]}
+          geometry={geoms.pipedSeamCord}
+          material={sharedMats.pipedSeam}
+          position={[0, 0.504, -0.046]}
+          rotation={[0, 0, Math.PI * 0.5]}
         />
 
-        {/* 1. Top Rolled Headrest Cushion (tilted proud forward toward -Z) */}
+        {/* Narrower Plump Cradling Headrest Bolster (tilted forward toward -Z) */}
         <mesh
           geometry={geoms.headrestPillow}
           material={leatherMat}
-          position={[0, 0.608, -0.036]}
-          rotation={[-0.16, 0, 0]}
+          position={[0, 0.608, -0.038]}
+          rotation={[-0.17, 0, 0]}
           castShadow
           receiveShadow
         />
 
-        {/* Clean Rear Upholstered Shell (+Z face) */}
+        {/* Curved Enveloping Side-Wing Bolsters angled gently inward (~16 deg) */}
+        {([-1, 1] as const).map((side) => (
+          <mesh
+            key={`wing-${side}`}
+            geometry={geoms.sideWingBolster}
+            material={leatherMat}
+            position={[side * 0.256, 0.295, -0.042]}
+            rotation={[0.04, side > 0 ? -0.28 : 0.28, side > 0 ? -0.04 : 0.04]}
+            castShadow
+            receiveShadow
+          />
+        ))}
+
+        {/* Refined Rear Shell: Dark Leather Flange + Smoked Walnut Veneer + Brass Seam & Muted Badge */}
         <mesh
-          geometry={geoms.rearShell}
-          material={leatherMat}
-          position={[0, 0.34, 0.09]}
+          geometry={geoms.rearFlange}
+          material={sharedMats.obsidianLeather}
+          position={[0, 0.34, 0.086]}
           castShadow
           receiveShadow
         />
         <mesh
-          geometry={geoms.rearKickpanel}
-          material={sharedMats.kickpanel}
-          position={[0, 0.2, 0.125]}
+          geometry={geoms.rearWalnutShell}
+          material={sharedMats.walnutVeneer}
+          position={[0, 0.3, 0.118]}
         />
         <mesh
-          geometry={geoms.rearTrim}
-          material={sharedMats.rearBronzeTrim}
-          position={[0, 0.41, 0.132]}
+          geometry={geoms.rearBrassSeam}
+          material={sharedMats.champagneBrass}
+          position={[0, 0.47, 0.136]}
+        />
+        <mesh
+          geometry={geoms.rearBrassBadge}
+          material={sharedMats.rearBadgeBrass}
+          position={[0, 0.535, 0.136]}
         />
       </group>
     </group>

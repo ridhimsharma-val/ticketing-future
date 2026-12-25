@@ -7,6 +7,7 @@ export interface PBRTextureSet {
 }
 
 export interface LeatherTextureSet {
+  map: THREE.CanvasTexture
   bumpMap: THREE.CanvasTexture
   roughnessMap: THREE.CanvasTexture
 }
@@ -59,6 +60,8 @@ const flutedSetCache = new Map<string, PBRTextureSet>()
 let carpetCache: PBRTextureSet | null = null
 let aisleStoneCache: PBRTextureSet | null = null
 let leatherCache: LeatherTextureSet | null = null
+let walnutCache: PBRTextureSet | null = null
+let seatContactAOCache: THREE.CanvasTexture | null = null
 let sconceConeCache: THREE.CanvasTexture | null = null
 let downlightHaloCache: THREE.CanvasTexture | null = null
 
@@ -68,7 +71,7 @@ function buildFlutedCanvases() {
   const width = 512
   const height = 512
   const flutesPerTile = 16
-  const flutePeriod = width / flutesPerTile // 32px
+  const flutePeriod = width / flutesPerTile
   const grooveRatio = 0.24
 
   const albedoCanvas = document.createElement('canvas')
@@ -94,12 +97,12 @@ function buildFlutedCanvases() {
 
     for (let x = 0; x < width; x++) {
       const idx = (y * width + x) * 4
-      const localU = (x % flutePeriod) / flutePeriod // [0, 1)
+      const localU = (x % flutePeriod) / flutePeriod
 
       let profile = 0
       if (localU >= grooveRatio * 0.5 && localU <= 1 - grooveRatio * 0.5) {
         const slatU = (localU - grooveRatio * 0.5) / (1 - grooveRatio)
-        const centered = slatU * 2 - 1 // [-1, 1]
+        const centered = slatU * 2 - 1
         profile = Math.sqrt(Math.max(0, 1 - centered * centered))
       }
 
@@ -193,7 +196,6 @@ export function createCarpetRiserTextures(repeatX = 9, repeatY = 3): PBRTextureS
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4
-      // Crisper woven loop-pile cross-hatch with slight diagonal offset
       const loopX = Math.sin(((x + (y % 4)) / 3.5) * Math.PI) * 0.5 + 0.5
       const loopY = Math.sin(((y + (x % 4)) / 3.5) * Math.PI) * 0.5 + 0.5
       const weave = loopX * 0.54 + loopY * 0.46
@@ -202,7 +204,6 @@ export function createCarpetRiserTextures(repeatX = 9, repeatY = 3): PBRTextureS
       const heather = coarse > 0.86 ? 0.85 : coarse < 0.14 ? 0.12 : 0.5
 
       const t = Math.max(0, Math.min(1, weave * 0.46 + speckle * 0.34 + heather * 0.2))
-      // Espresso-charcoal speckled weave (#221D22 to #463B43)
       albedoImg.data[idx] = Math.round(lerp(34, 70, t))
       albedoImg.data[idx + 1] = Math.round(lerp(29, 59, t))
       albedoImg.data[idx + 2] = Math.round(lerp(34, 67, t))
@@ -301,15 +302,22 @@ export function createAisleStoneTextures(repeatX = 1.5, repeatY = 1): PBRTexture
 }
 
 /**
- * Seamlessly tiled 512x512 full-grain pebbled leather bumpMap & roughnessMap.
- * Uses periodic toroidal Voronoi cells + faint micro-creasing.
+ * Upgraded 512x512 full-grain Poltrona Frau leather texture set:
+ * - map (SRGBColorSpace): subtle perimeter AO darkening + double-needle saddle-stitch seam lines
+ * - bumpMap (NoColorSpace): multi-scale pebble pores + subtle edge tension wrinkles + micro-stitch dots
+ * - roughnessMap (NoColorSpace): 0.34-0.44 on raised crowns -> 0.62-0.74 inside creased seams & edges
  */
-export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherTextureSet {
+export function createLeatherTextures(): LeatherTextureSet {
   if (leatherCache) return leatherCache
 
   const size = 512
-  const cells = 28
-  const creaseCells = 9
+  const cells = 46
+
+  const mapCanvas = document.createElement('canvas')
+  mapCanvas.width = size
+  mapCanvas.height = size
+  const mapCtx = mapCanvas.getContext('2d')!
+  const mapImg = mapCtx.createImageData(size, size)
 
   const bumpCanvas = document.createElement('canvas')
   bumpCanvas.width = size
@@ -323,7 +331,6 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
   const roughCtx = roughCanvas.getContext('2d')!
   const roughImg = roughCtx.createImageData(size, size)
 
-  // Precompute jittered toroidal cell feature points
   const ptsX = new Float32Array(cells * cells)
   const ptsY = new Float32Array(cells * cells)
   for (let gy = 0; gy < cells; gy++) {
@@ -335,12 +342,17 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
   }
 
   for (let py = 0; py < size; py++) {
-    const v = py / size
+    const v = py / (size - 1)
     const fy = v * cells
     const cy = Math.floor(fy)
 
+    // Distance to horizontal borders for plush AO + double-needle saddle-stitch lines
+    const edgeV = Math.min(v, 1 - v)
+    const stitchRowA = Math.abs(edgeV - 0.085) < 0.0045
+    const stitchRowB = Math.abs(edgeV - 0.112) < 0.0045
+
     for (let px = 0; px < size; px++) {
-      const u = px / size
+      const u = px / (size - 1)
       const fx = u * cells
       const cx = Math.floor(fx)
 
@@ -353,7 +365,6 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
           const i = ny * cells + nx
           let dx = ptsX[i] - fx
           let dy = ptsY[i] - fy
-          // Wrap toroidally across tile boundary
           if (dx > cells * 0.5) dx -= cells
           if (dx < -cells * 0.5) dx += cells
           if (dy > cells * 0.5) dy -= cells
@@ -368,26 +379,63 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
         }
       }
 
-      // Rounded leather pebble dome (edge crease where d2 - d1 -> 0)
-      const edge = Math.min(1, (d2 - d1) * 2.2)
-      const pebble = smoothstep(0.0, 0.75, edge)
+      // Fine organic pebble dome
+      const edge = Math.min(1, (d2 - d1) * 2.35)
+      const pebble = smoothstep(0.0, 0.78, edge)
 
-      // Faint larger-scale periodic micro-creasing
-      const creaseWave =
-        Math.sin(u * Math.PI * 2 * creaseCells + Math.sin(v * Math.PI * 2 * 3) * 1.4) *
-        Math.cos(v * Math.PI * 2 * 4 + Math.sin(u * Math.PI * 2 * 2) * 1.1)
-      const fineGrain = (deterministicHash(px * 0.9, py * 0.9) - 0.5) * 0.08
-      const h = Math.max(0, Math.min(1, pebble * 0.86 + (0.5 + creaseWave * 0.25) * 0.14 + fineGrain))
+      // Subtle radiating tension wrinkles near cushion outer borders
+      const edgeU = Math.min(u, 1 - u)
+      const borderProx = 1 - smoothstep(0.0, 0.24, Math.min(edgeU, edgeV))
+      const wrinkle =
+        Math.sin(u * Math.PI * 2 * 18 + Math.sin(v * Math.PI * 5) * 1.6) *
+        Math.cos(v * Math.PI * 2 * 10 + Math.sin(u * Math.PI * 4) * 1.2) *
+        borderProx *
+        0.16
+
+      // Fine micro-stitching dashed dots along the double-needle rows
+      const dashPhase = (px % 10)
+      const isStitchDot = (stitchRowA || stitchRowB) && dashPhase >= 2 && dashPhase <= 6 && edgeU > 0.04
+      const seamGroove =
+        Math.abs(edgeV - 0.0985) < 0.005 && edgeU > 0.03 ? 1.0 : 0.0
+
+      const fineGrain = (deterministicHash(px * 1.1, py * 1.1) - 0.5) * 0.08
+      const hBase = pebble * 0.8 + 0.14 + wrinkle + fineGrain
+      const h = Math.max(
+        0,
+        Math.min(1, isStitchDot ? 0.94 : seamGroove > 0 ? 0.1 : hBase),
+      )
 
       const idx = (py * size + px) * 4
-      const bumpVal = Math.round(lerp(32, 248, h))
+
+      // Perimeter AO shading (neutral bright center -> softly darkened pillow seams)
+      const aoU = smoothstep(0.0, 0.19, edgeU)
+      const aoV = smoothstep(0.0, 0.22, edgeV)
+      const ao = lerp(0.66, 1.0, Math.min(1, aoU * 0.48 + aoV * 0.52 + aoU * aoV * 0.25))
+      const subtleMicro = lerp(0.95, 1.03, pebble)
+      let shade = ao * subtleMicro
+      if (seamGroove > 0) shade *= 0.72
+      if (isStitchDot) shade *= 0.88
+
+      const cVal = Math.max(115, Math.min(255, Math.round(shade * 252)))
+      mapImg.data[idx] = cVal
+      mapImg.data[idx + 1] = Math.round(cVal * 0.97)
+      mapImg.data[idx + 2] = Math.round(cVal * 0.96)
+      mapImg.data[idx + 3] = 255
+
+      const bumpVal = Math.round(lerp(24, 248, h))
       bumpImg.data[idx] = bumpVal
       bumpImg.data[idx + 1] = bumpVal
       bumpImg.data[idx + 2] = bumpVal
       bumpImg.data[idx + 3] = 255
 
-      // Roughness: 0.36 on raised pebble peaks -> 0.56 in creased valleys
-      const roughVal = Math.round(lerp(0.56, 0.36, h) * 255)
+      // Roughness: 0.34-0.44 on raised crowns -> 0.62-0.74 inside seams & stitched borders
+      const edgeRoughShift = borderProx * 0.12
+      const baseRough = lerp(0.64, 0.36, pebble) + edgeRoughShift
+      const roughClamped = Math.max(
+        0.34,
+        Math.min(0.74, seamGroove > 0 || isStitchDot ? 0.72 : baseRough),
+      )
+      const roughVal = Math.round(roughClamped * 255)
       roughImg.data[idx] = roughVal
       roughImg.data[idx + 1] = roughVal
       roughImg.data[idx + 2] = roughVal
@@ -395,19 +443,167 @@ export function createLeatherTextures(repeatX = 2.4, repeatY = 2.4): LeatherText
     }
   }
 
+  mapCtx.putImageData(mapImg, 0, 0)
   bumpCtx.putImageData(bumpImg, 0, 0)
   roughCtx.putImageData(roughImg, 0, 0)
 
   leatherCache = {
-    bumpMap: configureTexture(bumpCanvas, THREE.NoColorSpace, repeatX, repeatY),
-    roughnessMap: configureTexture(roughCanvas, THREE.NoColorSpace, repeatX, repeatY),
+    map: configureTexture(
+      mapCanvas,
+      THREE.SRGBColorSpace,
+      1,
+      1,
+      THREE.ClampToEdgeWrapping,
+      THREE.ClampToEdgeWrapping,
+    ),
+    bumpMap: configureTexture(
+      bumpCanvas,
+      THREE.NoColorSpace,
+      1,
+      1,
+      THREE.ClampToEdgeWrapping,
+      THREE.ClampToEdgeWrapping,
+    ),
+    roughnessMap: configureTexture(
+      roughCanvas,
+      THREE.NoColorSpace,
+      1,
+      1,
+      THREE.ClampToEdgeWrapping,
+      THREE.ClampToEdgeWrapping,
+    ),
   }
   return leatherCache
 }
 
 /**
+ * Rich dark smoked European walnut veneer (#2C1E17 - #463024) with satin lacquer roughness (0.38-0.52).
+ */
+export function createWalnutVeneerTextures(): PBRTextureSet {
+  if (walnutCache) return walnutCache
+
+  const size = 512
+  const mapCanvas = document.createElement('canvas')
+  mapCanvas.width = size
+  mapCanvas.height = size
+  const mapCtx = mapCanvas.getContext('2d')!
+  const mapImg = mapCtx.createImageData(size, size)
+
+  const bumpCanvas = document.createElement('canvas')
+  bumpCanvas.width = size
+  bumpCanvas.height = size
+  const bumpCtx = bumpCanvas.getContext('2d')!
+  const bumpImg = bumpCtx.createImageData(size, size)
+
+  const roughCanvas = document.createElement('canvas')
+  roughCanvas.width = size
+  roughCanvas.height = size
+  const roughCtx = roughCanvas.getContext('2d')!
+  const roughImg = roughCtx.createImageData(size, size)
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size
+    for (let px = 0; px < size; px++) {
+      const u = px / size
+      const idx = (py * size + px) * 4
+
+      // Longitudinal fine flowing wood fibers along vertical/horizontal axis
+      const warp =
+        Math.sin(v * Math.PI * 2 * 2 + u * Math.PI * 2) * 0.14 +
+        Math.sin(v * Math.PI * 2 * 5 - u * Math.PI * 4) * 0.045
+      const ring = Math.sin((u + warp) * Math.PI * 2 * 14) * 0.5 + 0.5
+      const fineFiber = Math.sin((u + warp * 0.3) * Math.PI * 2 * 58) * 0.5 + 0.5
+      const pore = deterministicHash(px, Math.floor(py / 4)) > 0.91 ? 0.18 : 1.0
+      const noise = (deterministicHash(px, py) - 0.5) * 0.06
+
+      const t = Math.max(
+        0,
+        Math.min(1, (ring * 0.58 + fineFiber * 0.32 + 0.1 + noise) * pore),
+      )
+
+      // #2C1E17 (44, 30, 23) to #463024 (70, 48, 36)
+      mapImg.data[idx] = Math.round(lerp(42, 74, t))
+      mapImg.data[idx + 1] = Math.round(lerp(28, 50, t))
+      mapImg.data[idx + 2] = Math.round(lerp(21, 38, t))
+      mapImg.data[idx + 3] = 255
+
+      const bumpVal = Math.round(lerp(70, 210, t))
+      bumpImg.data[idx] = bumpVal
+      bumpImg.data[idx + 1] = bumpVal
+      bumpImg.data[idx + 2] = bumpVal
+      bumpImg.data[idx + 3] = 255
+
+      // Satin-lacquered walnut roughness ~0.38 - 0.52
+      const roughVal = Math.round(lerp(0.52, 0.38, t) * 255)
+      roughImg.data[idx] = roughVal
+      roughImg.data[idx + 1] = roughVal
+      roughImg.data[idx + 2] = roughVal
+      roughImg.data[idx + 3] = 255
+    }
+  }
+
+  mapCtx.putImageData(mapImg, 0, 0)
+  bumpCtx.putImageData(bumpImg, 0, 0)
+  roughCtx.putImageData(roughImg, 0, 0)
+
+  walnutCache = {
+    map: configureTexture(mapCanvas, THREE.SRGBColorSpace, 1, 1),
+    bumpMap: configureTexture(bumpCanvas, THREE.NoColorSpace, 1, 1),
+    roughnessMap: configureTexture(roughCanvas, THREE.NoColorSpace, 1, 1),
+  }
+  return walnutCache
+}
+
+/**
+ * 256x256 soft dark radial-rounded ambient-occlusion contact footprint under each recliner.
+ */
+export function createSeatContactAOTexture(): THREE.CanvasTexture {
+  if (seatContactAOCache) return seatContactAOCache
+
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const img = ctx.createImageData(size, size)
+
+  for (let py = 0; py < size; py++) {
+    const ny = (py / (size - 1)) * 2 - 1
+    for (let px = 0; px < size; px++) {
+      const nx = (px / (size - 1)) * 2 - 1
+      const idx = (py * size + px) * 4
+
+      // Soft rounded-rectangle signed distance footprint
+      const bx = 0.62
+      const by = 0.62
+      const r = 0.24
+      const qx = Math.max(Math.abs(nx) - bx + r, 0)
+      const qy = Math.max(Math.abs(ny) - by + r, 0)
+      const sdf = Math.hypot(qx, qy) - r
+
+      const alpha = (1 - smoothstep(-0.08, 0.34, sdf)) * 0.68
+      img.data[idx] = 0
+      img.data[idx + 1] = 0
+      img.data[idx + 2] = 0
+      img.data[idx + 3] = Math.round(alpha * 255)
+    }
+  }
+
+  ctx.putImageData(img, 0, 0)
+
+  seatContactAOCache = configureTexture(
+    canvas,
+    THREE.NoColorSpace,
+    1,
+    1,
+    THREE.ClampToEdgeWrapping,
+    THREE.ClampToEdgeWrapping,
+  )
+  return seatContactAOCache
+}
+
+/**
  * 512x512 crisp architectural tungsten V-cone wash (~52 deg fan) pointing upward.
- * Aspect-matched to 2.35m x 3.15m plane with tight feathered edges and zero box borders.
  */
 export function createSconceConeTexture(): THREE.CanvasTexture {
   if (sconceConeCache) return sconceConeCache
@@ -422,7 +618,7 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
   const planeWidth = 2.35
   const planeHeight = 3.15
   const apexY = 0.91
-  const halfAngleRad = (26 * Math.PI) / 180 // razor-clean ~52 deg architectural V-cone
+  const halfAngleRad = (26 * Math.PI) / 180
   const tanHalf = Math.tan(halfAngleRad)
 
   for (let py = 0; py < size; py++) {
@@ -446,7 +642,6 @@ export function createSconceConeTexture(): THREE.CanvasTexture {
       const coneHalfWidth = 0.08 + clampedDy * tanHalf
       const radialNorm = dxWorld / coneHalfWidth
 
-      // Tight crisp architectural wall-wash cutoff
       const coreMask = 1 - smoothstep(0.62, 0.98, radialNorm)
       const outerWash = (1 - smoothstep(0.0, 1.18, radialNorm)) * 0.12
       const collarMask = smoothstep(-0.1, 0.06, dyWorld)
@@ -557,9 +752,20 @@ export function disposeCachedTextures(): void {
     aisleStoneCache = null
   }
   if (leatherCache) {
+    leatherCache.map.dispose()
     leatherCache.bumpMap.dispose()
     leatherCache.roughnessMap.dispose()
     leatherCache = null
+  }
+  if (walnutCache) {
+    walnutCache.map.dispose()
+    walnutCache.bumpMap.dispose()
+    walnutCache.roughnessMap.dispose()
+    walnutCache = null
+  }
+  if (seatContactAOCache) {
+    seatContactAOCache.dispose()
+    seatContactAOCache = null
   }
   if (sconceConeCache) {
     sconceConeCache.dispose()

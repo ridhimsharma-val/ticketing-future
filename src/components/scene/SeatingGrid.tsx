@@ -4,6 +4,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { SEATS, SEAT_MAP } from '../../data/cinema'
 import { useCinemaStore } from '../../store/useCinemaStore'
 import { interactionState } from '../../three/interactionState'
+import { getSharedSeatMaterials } from '../../three/seatResources'
 import { ReclinerSeat } from './ReclinerSeat'
 
 const DRAG_THRESHOLD_PX = 5
@@ -141,6 +142,16 @@ export function SeatingGrid() {
     }
 
     light.intensity = THREE.MathUtils.damp(light.intensity, targetIntensity, 8, dt)
+
+    // Smoothly dim the single shared courtesy armrest pin material across all 72 seats
+    const courtesyPin = getSharedSeatMaterials().courtesyPin
+    const pinTarget = state.lightsDimmed ? 0.25 : 0.45
+    courtesyPin.emissiveIntensity = THREE.MathUtils.damp(
+      courtesyPin.emissiveIntensity,
+      pinTarget,
+      3.0,
+      dt,
+    )
   })
 
   return (
